@@ -85,6 +85,15 @@
   .empty { color: var(--muted); text-align: center; padding: 14px; }
   .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 6px; }
   .tardy-count { text-align: center; font-size: 40px; font-weight: 800; }
+  .stat { text-align: center; margin-bottom: 0; }
+  .stat .num { font-size: 34px; font-weight: 800; line-height: 1.1; }
+  .good-ink { color: var(--good); } .bad-ink { color: var(--bad); }
+  .rec { display: grid; grid-template-columns: 1fr 80px 80px; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .rec:last-child { border: 0; }
+  .rec span + span { text-align: center; font-weight: 700; }
+  .rec.head { color: var(--muted); font-size: 13px; }
+  .rec.head span + span { font-weight: 500; }
+  .rec.total { font-weight: 700; }
   .field { margin-bottom: 10px; }
   .link { display: block; margin: 28px auto 0; color: var(--muted); font-size: 14px; text-decoration: underline; }
   .center { text-align: center; color: var(--muted); padding: 60px 20px; }
@@ -123,10 +132,16 @@
       <div class="time" id="balance">0m</div>
       <small id="balanceSub">Do a chore to earn more</small>
     </div>
+    <div class="row" style="margin-top:12px">
+      <div class="card stat"><div class="num good-ink" id="hOnTime">0</div><div class="sub">On time today</div></div>
+      <div class="card stat"><div class="num bad-ink" id="hTardy">0</div><div class="sub">Tardies today</div></div>
+    </div>
     <div class="note" id="lockNote" hidden></div>
     <div class="note" id="pendingNote" hidden></div>
     <h2>Pick a chore</h2>
     <div id="choreList"></div>
+    <h2>My school record</h2>
+    <div class="card" id="hRecord"></div>
     <button class="link" data-signout>Sign out</button>
   </section>
 
@@ -188,6 +203,9 @@
       <div id="editList"></div>
       <button class="btn ghost" id="addChore">+ Add chore</button>
     </div>
+
+    <h2>School record</h2>
+    <div class="card" id="pRecord"></div>
 
     <h2>History</h2>
     <div class="card" id="history"></div>
@@ -293,6 +311,29 @@ function removedChores() {
 // Each on-time arrival to class earns this many minutes straight away
 const ON_TIME_MINS = 15;
 function onTimes() { return state && state.onTime && state.onTime.day === today() ? state.onTime.count : 0; }
+// Day-by-day record of tardies and on-time arrivals, kept for the last 60 days
+function dayTime(k) { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getTime(); }
+function withDay(patch) {
+  const days = Object.assign({}, state.days || {}), k = today();
+  days[k] = Object.assign({ tardy: tardies(), onTime: onTimes() }, patch);
+  Object.keys(days).sort((a, b) => dayTime(b) - dayTime(a)).slice(60).forEach(old => { delete days[old]; });
+  return days;
+}
+function recordHtml() {
+  const days = Object.assign({}, state.days || {});
+  if (tardies() || onTimes()) days[today()] = { tardy: tardies(), onTime: onTimes() };
+  const keys = Object.keys(days).sort((a, b) => dayTime(b) - dayTime(a)).slice(0, 14);
+  if (!keys.length) return '<div class="empty">Nothing recorded yet.</div>';
+  let ot = 0, td = 0;
+  const rows = keys.map(k => {
+    const d = days[k]; ot += d.onTime || 0; td += d.tardy || 0;
+    const label = k === today() ? 'Today' : new Date(dayTime(k)).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    return '<div class="rec"><span>' + esc(label) + '</span><span class="good-ink">' + (d.onTime || 0) +
+      '</span><span class="bad-ink">' + (d.tardy || 0) + '</span></div>';
+  }).join('');
+  return '<div class="rec head"><span>Day</span><span>On time</span><span>Tardies</span></div>' + rows +
+    '<div class="rec total"><span>Total</span><span class="good-ink">' + ot + '</span><span class="bad-ink">' + td + '</span></div>';
+}
 // The manual lock: chores start each day locked until a parent unlocks them for that day
 function manualLocked() { return !state || state.unlockedDay !== today(); }
 function locked() { return manualLocked() || tardies() >= 3; }
@@ -358,6 +399,10 @@ function render() {
 function renderHome() {
   $('balance').textContent = fmt(state.balance);
   $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it' : 'Do a chore to earn more';
+
+  $('hOnTime').textContent = onTimes();
+  $('hTardy').textContent = tardies();
+  $('hRecord').innerHTML = recordHtml();
 
   const isLocked = locked(), lock = $('lockNote');
   lock.hidden = !isLocked;
@@ -504,6 +549,8 @@ function renderParent() {
     ).join('');
   }
 
+  $('pRecord').innerHTML = recordHtml();
+
   $('history').innerHTML = (state.history || []).map(h => {
     const sign = h.type === 'spend' ? '<span class="minus">−' + fmt(h.mins) + '</span>' :
       h.type === 'reject' ? '<span class="minus">not approved</span>' :
@@ -549,10 +596,13 @@ $('parent').addEventListener('click', e => {
 $('lockBtn').addEventListener('click', () => {
   updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
-function setTardies(n) { updateDoc(stateRef, { tardy: { day: today(), count: Math.max(0, n) } }).catch(failed); }
+function setTardies(n) {
+  n = Math.max(0, n);
+  updateDoc(stateRef, { tardy: { day: today(), count: n }, days: withDay({ tardy: n }) }).catch(failed);
+}
 $('onTimePlus').addEventListener('click', () => {
   updateDoc(stateRef, {
-    onTime: { day: today(), count: onTimes() + 1 },
+    onTime: { day: today(), count: onTimes() + 1 }, days: withDay({ onTime: onTimes() + 1 }),
     balance: increment(ON_TIME_MINS), history: withLog('earn', 'On time to class', ON_TIME_MINS)
   }).catch(failed);
 });
@@ -560,7 +610,7 @@ $('onTimeMinus').addEventListener('click', () => {
   if (!onTimes()) return;
   const back = Math.min(ON_TIME_MINS, state.balance);
   updateDoc(stateRef, {
-    onTime: { day: today(), count: onTimes() - 1 },
+    onTime: { day: today(), count: onTimes() - 1 }, days: withDay({ onTime: onTimes() - 1 }),
     balance: increment(-back), history: withLog('spend', 'On time to class undone', back)
   }).catch(failed);
 });
