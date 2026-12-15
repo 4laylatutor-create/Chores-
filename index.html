@@ -121,7 +121,8 @@
   <section id="problem" hidden>
     <div class="center" id="problemText"></div>
     <button class="btn ghost" id="retry">Try again</button>
-    <button class="link" data-signout>Sign out</button>
+    <button class="link" data-reload>Refresh app</button>
+    <button class="link" data-signout style="margin-top:14px">Sign out</button>
   </section>
 
   <!-- ============ Layla's screen ============ -->
@@ -142,7 +143,8 @@
     <div id="choreList"></div>
     <h2>My school record</h2>
     <div class="card" id="hRecord"></div>
-    <button class="link" data-signout>Sign out</button>
+    <button class="link" data-reload>Refresh app</button>
+    <button class="link" data-signout style="margin-top:14px">Sign out</button>
   </section>
 
   <!-- ============ Parent screen ============ -->
@@ -217,7 +219,8 @@
     <h2>History</h2>
     <div class="card" id="history"></div>
     <button class="link" id="clearHistory" style="margin-top:10px">Clear history</button>
-    <button class="link" data-signout>Sign out</button>
+    <button class="link" data-reload>Refresh app</button>
+    <button class="link" data-signout style="margin-top:14px">Sign out</button>
   </section>
 </main>
 <div id="toast" hidden></div>
@@ -672,6 +675,22 @@ $('addChore').addEventListener('click', () => {
 
 // Refresh "done today" and the daily lock when the app is reopened on a new day
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+// Updates: when the app is brought back to the front, check whether a newer version has been
+// published and reload to it, unless the user is in the middle of something.
+document.addEventListener('click', e => { if (e.target.closest('[data-reload]')) location.reload(); });
+let loadedPage = null;
+async function checkForUpdate() {
+  try {
+    const res = await fetch('index.html', { cache: 'no-store' });
+    if (!res.ok) return;
+    const page = await res.text();
+    if (loadedPage === null) { loadedPage = page; return; }
+    if (page !== loadedPage && !draft && !$('choreDlg').open && !$('editList').contains(document.activeElement)) location.reload();
+  } catch (e) {}
+}
+checkForUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
