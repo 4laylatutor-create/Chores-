@@ -236,11 +236,11 @@
     state.history = state.history.slice(0, 60);
   }
 
-  // Chores unlock each day once a parent records 0 or 1 tardies for that day
+  // Chores are open each day unless a parent records 2 or more tardies for that day
   function tardies() {
     return state.tardy && state.tardy.day === today() ? state.tardy.count : null;
   }
-  function locked() { var n = tardies(); return n === null || n > 1; }
+  function locked() { var n = tardies(); return n !== null && n > 1; }
 
   // ---------- Layla's screen ----------
   function renderHome() {
@@ -257,9 +257,7 @@
 
     var n = tardies(), isLocked = locked(), lock = $('lockNote');
     lock.hidden = !isLocked;
-    if (isLocked) lock.textContent = n === null
-      ? '🔒 Chores are locked until a parent checks today\'s tardies.'
-      : '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
+    if (isLocked) lock.textContent = '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
 
     var t = today();
     $('choreList').innerHTML = state.chores.map(function (c) {
@@ -385,7 +383,7 @@
     $('pBalance').textContent = fmt(state.balance);
 
     var n = tardies();
-    $('tardyStatus').textContent = n === null ? 'Not set yet today, so chores are locked. Tap how many tardies Layla had today.'
+    $('tardyStatus').textContent = n === null ? 'Nothing recorded today, so chores are open. Tap 2 or more to lock them for today.'
       : n > 1 ? 'Chores are locked for today (2 or more tardies).'
       : 'Chores are unlocked for today (' + n + (n === 1 ? ' tardy).' : ' tardies).');
     Array.prototype.forEach.call(document.querySelectorAll('[data-tardy]'), function (b) {
