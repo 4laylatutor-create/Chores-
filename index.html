@@ -98,6 +98,19 @@
   .link { display: block; margin: 28px auto 0; color: var(--muted); font-size: 14px; text-decoration: underline; }
   .center { text-align: center; color: var(--muted); padding: 60px 20px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 16px); background: var(--bad); color: #fff; padding: 14px; border-radius: 14px; text-align: center; font-weight: 600; z-index: 10; }
+  /* Layla's screen: black with magenta */
+  body.child {
+    --bg: #000000; --card: #15131a; --ink: #f7f1f6; --muted: #a99fb0;
+    --brand: #ff2fa0; --brand-dark: #ff7cc6; --good: #3ddc97; --bad: #ff6b81;
+    --warn-bg: #2b0f22; --warn-ink: #ffc2e6; --line: #2b2733;
+  }
+  body.child .balance { background: linear-gradient(135deg, #ff2fa0, #a3108a); box-shadow: 0 10px 28px rgba(255, 47, 160, .35); }
+  body.child .card, body.child .chore { box-shadow: none; border: 1px solid var(--line); }
+  body.child .chore .mins, body.child .btn.ghost { background: #2b0f22; color: var(--brand-dark); }
+  body.child dialog { background: var(--card); border: 1px solid var(--line); }
+  body.child dialog::backdrop { background: rgba(0, 0, 0, .75); }
+  body.child .preview { background: #000; }
+  body.child .note { border: 1px solid #5a1c46; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -389,6 +402,7 @@ onAuthStateChanged(auth, start);
 async function start(user) {
   unsub.forEach(u => u()); unsub = [];
   role = null; state = null; pending = [];
+  setTheme();
   if (!user) return show('signin');
   show('loading');
   try {
@@ -408,11 +422,19 @@ async function start(user) {
       : 'Could not connect. Check the internet and try again.';
     return show('problem');
   }
+  setTheme();
   unsub.push(onSnapshot(stateRef, s => { state = s.exists() ? s.data() : null; render(); }, failed));
   unsub.push(onSnapshot(pendingCol, s => {
     pending = s.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.ts - b.ts);
     render();
   }, failed));
+}
+
+// Layla's phone gets the dark magenta look; the parent screen and sign-in stay light
+function setTheme() {
+  const dark = role === 'child';
+  document.body.classList.toggle('child', dark);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#5b3df5';
 }
 
 function render() {
