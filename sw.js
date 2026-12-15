@@ -1,9 +1,12 @@
 // Network first, so updates show up straight away; falls back to the saved copy when offline.
-var CACHE = 'chores-v1';
+// Only the app's own files and the Firebase library are cached; live database traffic is left alone.
+var CACHE = 'chores-v2';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function (e) {
+  var url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
+  if (url.origin !== location.origin && url.hostname !== 'www.gstatic.com') return;
   e.respondWith(
     fetch(e.request).then(function (res) {
       var copy = res.clone();

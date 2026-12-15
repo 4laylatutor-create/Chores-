@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Replace these two values with the User UIDs from Authentication > Users
+    function isParent() { return request.auth != null && request.auth.uid == "PARENT_UID_HERE"; }
+    function isLayla()  { return request.auth != null && request.auth.uid == "LAYLA_UID_HERE"; }
+
+    // Marker the app reads to tell which account is the parent
+    match /roles/parent {
+      allow read: if isParent();
+    }
+
+    // Balance, chores, tardies and history: both can see, only the parent can change
+    match /app/state {
+      allow read: if isParent() || isLayla();
+      allow write: if isParent();
+    }
+
+    // Chores waiting for approval: Layla can send them, only the parent can clear them
+    match /pending/{id} {
+      allow read: if isParent() || isLayla();
+      allow create: if (isLayla() || isParent())
+        && request.resource.data.keys().hasOnly(['choreId', 'name', 'emoji', 'mins', 'photo', 'ts'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() < 1000000
+        && request.resource.data.mins is int
+        && request.resource.data.mins > 0
+        && request.resource.data.mins <= 240;
+      allow delete: if isParent();
+    }
+  }
+}

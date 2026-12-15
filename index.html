@@ -85,17 +85,39 @@
   .hist .minus { color: var(--bad); font-weight: 700; white-space: nowrap; }
   .empty { color: var(--muted); text-align: center; padding: 14px; }
   .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 6px; }
+  .field { margin-bottom: 10px; }
+  .link { display: block; margin: 28px auto 0; color: var(--muted); font-size: 14px; text-decoration: underline; }
+  .center { text-align: center; color: var(--muted); padding: 60px 20px; }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 16px); background: var(--bad); color: #fff; padding: 14px; border-radius: 14px; text-align: center; font-weight: 600; z-index: 10; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
+  <section id="loading" class="center">Loading…</section>
+
+  <!-- ============ Sign in ============ -->
+  <section id="signin" hidden>
+    <header><h1>Layla's Chores</h1></header>
+    <form class="card" id="signinForm">
+      <div class="sub" style="margin-bottom:12px">Sign in once on this phone. It will stay signed in.</div>
+      <div class="field"><input type="text" id="email" inputmode="email" autocapitalize="none" autocomplete="username" placeholder="Email" required></div>
+      <div class="field"><input type="password" id="password" autocomplete="current-password" placeholder="Password" required></div>
+      <div class="err" id="signinErr"></div>
+      <button class="btn" type="submit" id="signinBtn">Sign in</button>
+    </form>
+  </section>
+
+  <!-- ============ Account not set up / no connection ============ -->
+  <section id="problem" hidden>
+    <div class="center" id="problemText"></div>
+    <button class="btn ghost" id="retry">Try again</button>
+    <button class="link" data-signout>Sign out</button>
+  </section>
+
   <!-- ============ Layla's screen ============ -->
-  <section id="home">
-    <header>
-      <h1>Hi Layla 👋</h1>
-      <button class="icon-btn" id="openParent">🔒 Parent</button>
-    </header>
+  <section id="home" hidden>
+    <header><h1>Hi Layla 👋</h1></header>
     <div class="balance">
       <small>Phone time earned</small>
       <div class="time" id="balance">0m</div>
@@ -105,14 +127,12 @@
     <div class="note" id="pendingNote" hidden></div>
     <h2>Pick a chore</h2>
     <div id="choreList"></div>
+    <button class="link" data-signout>Sign out</button>
   </section>
 
   <!-- ============ Parent screen ============ -->
   <section id="parent" hidden>
-    <header>
-      <h1>Parent</h1>
-      <button class="icon-btn" id="closeParent">Done</button>
-    </header>
+    <header><h1>Parent</h1></header>
     <div class="balance">
       <small>Layla's phone time</small>
       <div class="time" id="pBalance">0m</div>
@@ -154,10 +174,10 @@
 
     <h2>History</h2>
     <div class="card" id="history"></div>
-
-    <button class="btn ghost" id="changePin" style="margin-top:16px">Change PIN</button>
+    <button class="link" data-signout>Sign out</button>
   </section>
 </main>
+<div id="toast" hidden></div>
 
 <!-- Do a chore -->
 <dialog id="choreDlg">
@@ -171,25 +191,39 @@
   <button class="btn ghost" id="cancelChore">Cancel</button>
 </dialog>
 
-<!-- PIN -->
-<dialog id="pinDlg">
-  <form method="dialog" id="pinForm">
-    <h3 id="pinTitle">Parent PIN</h3>
-    <p id="pinSub"></p>
-    <input type="password" id="pinInput" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
-    <div class="err" id="pinErr"></div>
-    <button class="btn" type="submit">OK</button>
-    <button class="btn ghost" type="button" id="pinCancel">Cancel</button>
-  </form>
-</dialog>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, connectAuthEmulator }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, collection, onSnapshot, getDoc, setDoc, updateDoc, addDoc, writeBatch, increment, connectFirestoreEmulator }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
-<script>
-(function () {
-  'use strict';
-  var KEY = 'layla-chores-v1';
-  var $ = function (id) { return document.getElementById(id); };
+// Identifies the Firebase project. Not a secret: access is controlled by the sign-in and the Firestore rules.
+const firebaseConfig = {
+  apiKey: "AIzaSyAiNV2c3EhBvMnKi1cZqgyizkzc-F7ZH1c",
+  authDomain: "layla-chores.firebaseapp.com",
+  projectId: "layla-chores",
+  storageBucket: "layla-chores.firebasestorage.app",
+  messagingSenderId: "696075858861",
+  appId: "1:696075858861:web:1600a9e309fd5be1962724"
+};
 
-  var DEFAULT_CHORES = [
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+// Local testing only
+if (location.hostname === 'localhost' && location.search.includes('emu')) {
+  connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, 'localhost', 8080);
+}
+
+const stateRef = doc(db, 'app', 'state');
+const pendingCol = collection(db, 'pending');
+const $ = id => document.getElementById(id);
+
+const DEFAULT_STATE = {
+  balance: 0, history: [], done: {}, tardy: null,
+  chores: [
     { id: 'c1', emoji: '🛏️', name: 'Make my bed', mins: 10 },
     { id: 'c2', emoji: '🧹', name: 'Tidy my room', mins: 20 },
     { id: 'c3', emoji: '🍽️', name: 'Do the dishes', mins: 15 },
@@ -197,291 +231,312 @@
     { id: 'c5', emoji: '🗑️', name: 'Take out the bins', mins: 10 },
     { id: 'c6', emoji: '🧽', name: 'Wipe the table', mins: 5 },
     { id: 'c7', emoji: '🌀', name: 'Vacuum', mins: 20 }
-  ];
+  ]
+};
 
-  var state = load();
+let role = null;        // 'parent' or 'child'
+let state = null;       // shared data from the database
+let pending = [];       // chores waiting for approval
+let unsub = [];
 
-  function load() {
-    try {
-      var s = JSON.parse(localStorage.getItem(KEY));
-      if (s && Array.isArray(s.chores)) return s;
-    } catch (e) {}
-    return { chores: DEFAULT_CHORES, balance: 0, pending: [], history: [], done: {}, pin: null };
+// ---------- helpers ----------
+function show(id) {
+  ['loading', 'signin', 'problem', 'home', 'parent'].forEach(s => { $(s).hidden = s !== id; });
+}
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmt(m) {
+  const h = Math.floor(m / 60), r = m % 60;
+  if (h && r) return h + 'h ' + r + 'm';
+  if (h) return h + 'h';
+  return r + 'm';
+}
+function today(ts) {
+  const d = ts ? new Date(ts) : new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+function when(ts) {
+  return new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+}
+function failed(e) { console.error(e); toast('That did not save. Check the internet and try again.'); }
+
+// Chores unlock each day once a parent records 0 or 1 tardies for that day
+function tardies() { return state && state.tardy && state.tardy.day === today() ? state.tardy.count : null; }
+function locked() { const n = tardies(); return n === null || n > 1; }
+
+// ---------- sign in ----------
+$('signinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('signinErr').textContent = ''; $('signinBtn').disabled = true;
+  try {
+    await signInWithEmailAndPassword(auth, $('email').value.trim(), $('password').value);
+    $('password').value = '';
+  } catch (err) {
+    $('signinErr').textContent = err.code === 'auth/network-request-failed'
+      ? 'No internet connection.' : 'Wrong email or password.';
   }
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
-    catch (e) { return false; }
-  }
+  $('signinBtn').disabled = false;
+});
+document.addEventListener('click', e => { if (e.target.closest('[data-signout]')) signOut(auth); });
+$('retry').addEventListener('click', () => start(auth.currentUser));
 
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  function fmt(m) {
-    var h = Math.floor(m / 60), r = m % 60;
-    if (h && r) return h + 'h ' + r + 'm';
-    if (h) return h + 'h';
-    return r + 'm';
-  }
-  function today(ts) {
-    var d = ts ? new Date(ts) : new Date();
-    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
-  }
-  function when(ts) {
-    return new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-  }
-  function log(type, name, mins) {
-    state.history.unshift({ ts: Date.now(), type: type, name: name, mins: mins });
-    state.history = state.history.slice(0, 60);
-  }
+onAuthStateChanged(auth, start);
 
-  // Chores unlock each day once a parent records 0 or 1 tardies for that day
-  function tardies() {
-    return state.tardy && state.tardy.day === today() ? state.tardy.count : null;
+async function start(user) {
+  unsub.forEach(u => u()); unsub = [];
+  role = null; state = null; pending = [];
+  if (!user) return show('signin');
+  show('loading');
+  try {
+    // Only the parent account is allowed to read this marker, so this tells us who is signed in
+    try { await getDoc(doc(db, 'roles', 'parent')); role = 'parent'; }
+    catch (e) { if (e.code !== 'permission-denied') throw e; }
+    if (role === 'parent') {
+      const snap = await getDoc(stateRef);
+      if (!snap.exists()) await setDoc(stateRef, DEFAULT_STATE);
+    } else {
+      await getDoc(stateRef);
+      role = 'child';
+    }
+  } catch (e) {
+    $('problemText').textContent = e.code === 'permission-denied'
+      ? 'This account has not been set up for Layla\'s Chores.'
+      : 'Could not connect. Check the internet and try again.';
+    return show('problem');
   }
-  function locked() { var n = tardies(); return n === null || n > 1; }
+  unsub.push(onSnapshot(stateRef, s => { state = s.exists() ? s.data() : null; render(); }, failed));
+  unsub.push(onSnapshot(pendingCol, s => {
+    pending = s.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.ts - b.ts);
+    render();
+  }, failed));
+}
 
-  // ---------- Layla's screen ----------
-  function renderHome() {
-    $('balance').textContent = fmt(state.balance);
-    $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it' : 'Do a chore to earn more';
-
-    var note = $('pendingNote');
-    if (state.pending.length) {
-      var total = state.pending.reduce(function (a, p) { return a + p.mins; }, 0);
-      note.hidden = false;
-      note.textContent = '⏳ ' + state.pending.length + (state.pending.length === 1 ? ' chore' : ' chores') +
-        ' waiting for a parent to check (' + fmt(total) + ')';
-    } else note.hidden = true;
-
-    var n = tardies(), isLocked = locked(), lock = $('lockNote');
-    lock.hidden = !isLocked;
-    if (isLocked) lock.textContent = n === null
-      ? '🔒 Chores are locked until a parent checks today\'s tardies.'
-      : '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
-
-    var t = today();
-    $('choreList').innerHTML = state.chores.map(function (c) {
-      var isPending = state.pending.some(function (p) { return p.choreId === c.id; });
-      var isDone = state.done[c.id] === t;
-      var status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
-      return '<button class="chore" data-id="' + esc(c.id) + '"' + (status || isLocked ? ' disabled' : '') + '>' +
-        '<span class="emoji">' + esc(c.emoji) + '</span>' +
-        '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
-        '<span class="mins">+' + fmt(c.mins) + '</span></button>';
-    }).join('') || '<div class="empty">No chores yet. Ask a parent to add some.</div>';
+function render() {
+  if (!role) return;
+  if (!state) {
+    $('problemText').textContent = 'Nearly ready. A parent needs to sign in on their phone first.';
+    return show('problem');
   }
+  if (role === 'parent') { renderParent(); show('parent'); }
+  else { renderHome(); show('home'); }
+}
 
-  var current = null, photoData = null;
+// ---------- Layla's screen ----------
+function renderHome() {
+  $('balance').textContent = fmt(state.balance);
+  $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it' : 'Do a chore to earn more';
 
-  $('choreList').addEventListener('click', function (e) {
-    var b = e.target.closest('.chore');
-    if (!b || b.disabled || locked()) return;
-    current = state.chores.filter(function (c) { return c.id === b.dataset.id; })[0];
-    if (!current) return;
-    photoData = null;
-    $('dlgTitle').textContent = current.emoji + ' ' + current.name;
-    $('dlgSub').textContent = 'Finish the chore, then take a photo to show it is done. You will earn ' + fmt(current.mins) + '.';
-    $('preview').hidden = true;
-    $('dlgErr').textContent = '';
-    $('takePhoto').textContent = '📸 Take a photo';
-    $('submitChore').disabled = true;
-    $('photoInput').value = '';
-    $('choreDlg').showModal();
+  const n = tardies(), isLocked = locked(), lock = $('lockNote');
+  lock.hidden = !isLocked;
+  if (isLocked) lock.textContent = n === null
+    ? '🔒 Chores are locked until a parent checks today\'s tardies.'
+    : '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
+
+  const note = $('pendingNote');
+  if (pending.length) {
+    const total = pending.reduce((a, p) => a + p.mins, 0);
+    note.hidden = false;
+    note.textContent = '⏳ ' + pending.length + (pending.length === 1 ? ' chore' : ' chores') +
+      ' waiting for a parent to check (' + fmt(total) + ')';
+  } else note.hidden = true;
+
+  const t = today();
+  $('choreList').innerHTML = state.chores.map(c => {
+    const isPending = pending.some(p => p.choreId === c.id);
+    const isDone = (state.done || {})[c.id] === t;
+    const status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
+    return '<button class="chore" data-id="' + esc(c.id) + '"' + (status || isLocked ? ' disabled' : '') + '>' +
+      '<span class="emoji">' + esc(c.emoji) + '</span>' +
+      '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
+      '<span class="mins">+' + fmt(c.mins) + '</span></button>';
+  }).join('') || '<div class="empty">No chores yet. Ask a parent to add some.</div>';
+}
+
+let current = null, photoData = null;
+
+$('choreList').addEventListener('click', e => {
+  const b = e.target.closest('.chore');
+  if (!b || b.disabled || locked()) return;
+  current = state.chores.find(c => c.id === b.dataset.id);
+  if (!current) return;
+  photoData = null;
+  $('dlgTitle').textContent = current.emoji + ' ' + current.name;
+  $('dlgSub').textContent = 'Finish the chore, then take a photo to show it is done. You will earn ' + fmt(current.mins) + '.';
+  $('preview').hidden = true;
+  $('dlgErr').textContent = '';
+  $('takePhoto').textContent = '📸 Take a photo';
+  $('submitChore').textContent = 'Send for approval';
+  $('submitChore').disabled = true;
+  $('photoInput').value = '';
+  $('choreDlg').showModal();
+});
+
+$('takePhoto').addEventListener('click', () => $('photoInput').click());
+$('cancelChore').addEventListener('click', () => $('choreDlg').close());
+
+$('photoInput').addEventListener('change', function () {
+  const file = this.files && this.files[0];
+  if (!file) return;
+  $('dlgErr').textContent = '';
+  shrink(file, data => {
+    if (!data) { $('dlgErr').textContent = 'That photo did not work. Try again.'; return; }
+    photoData = data;
+    $('preview').src = data;
+    $('preview').hidden = false;
+    $('takePhoto').textContent = '📸 Retake photo';
+    $('submitChore').disabled = false;
   });
+});
 
-  $('takePhoto').addEventListener('click', function () { $('photoInput').click(); });
-  $('cancelChore').addEventListener('click', function () { $('choreDlg').close(); });
-
-  $('photoInput').addEventListener('change', function () {
-    var file = this.files && this.files[0];
-    if (!file) return;
-    $('dlgErr').textContent = '';
-    shrink(file, function (data) {
-      if (!data) { $('dlgErr').textContent = 'That photo did not work. Try again.'; return; }
-      photoData = data;
-      $('preview').src = data;
-      $('preview').hidden = false;
-      $('takePhoto').textContent = '📸 Retake photo';
-      $('submitChore').disabled = false;
-    });
-  });
-
-  // Shrink the photo so it fits in the phone's storage
-  function shrink(file, cb) {
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () {
-      var max = 900, s = Math.min(1, max / Math.max(img.width, img.height));
-      var cv = document.createElement('canvas');
+// Shrink the photo so it is quick to send and fits in the database
+function shrink(file, cb) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    let out = null;
+    for (const [max, q] of [[900, 0.7], [700, 0.5], [500, 0.4]]) {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
       cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url);
-      cb(cv.toDataURL('image/jpeg', 0.7));
-    };
-    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
-    img.src = url;
-  }
+      out = cv.toDataURL('image/jpeg', q);
+      if (out.length < 700000) break;
+    }
+    URL.revokeObjectURL(url);
+    cb(out && out.length < 900000 ? out : null);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); cb(null); };
+  img.src = url;
+}
 
-  $('submitChore').addEventListener('click', function () {
-    if (!current || !photoData) return;
-    if (locked()) { $('choreDlg').close(); renderHome(); return; }
-    state.pending.push({
-      id: 'p' + Date.now(), choreId: current.id, name: current.name, emoji: current.emoji,
+$('submitChore').addEventListener('click', async () => {
+  if (!current || !photoData) return;
+  if (locked()) { $('choreDlg').close(); return; }
+  if (!navigator.onLine) { $('dlgErr').textContent = 'No internet. Connect and try again.'; return; }
+  $('submitChore').disabled = true; $('submitChore').textContent = 'Sending…';
+  try {
+    await addDoc(pendingCol, {
+      choreId: current.id, name: current.name, emoji: current.emoji,
       mins: current.mins, photo: photoData, ts: Date.now()
     });
-    if (!save()) {
-      state.pending.pop();
-      $('dlgErr').textContent = 'Storage is full. Ask a parent to approve the waiting chores first.';
-      return;
-    }
     $('choreDlg').close();
-    renderHome();
-  });
-
-  // ---------- PIN ----------
-  function askPin(title, sub, cb) {
-    $('pinTitle').textContent = title;
-    $('pinSub').textContent = sub;
-    $('pinInput').value = '';
-    $('pinErr').textContent = '';
-    $('pinForm').onsubmit = function (e) {
-      e.preventDefault();
-      var v = $('pinInput').value.trim();
-      var err = cb(v);
-      if (err) { $('pinErr').textContent = err; $('pinInput').value = ''; }
-      else $('pinDlg').close();
-    };
-    $('pinDlg').showModal();
-    $('pinInput').focus();
+  } catch (e) {
+    console.error(e);
+    $('dlgErr').textContent = 'That did not send. Check the internet and try again.';
+    $('submitChore').disabled = false; $('submitChore').textContent = 'Send for approval';
   }
-  $('pinCancel').addEventListener('click', function () { $('pinDlg').close(); });
+});
 
-  function setPin(then) {
-    askPin('Choose a parent PIN', 'At least 4 numbers. Layla should not know it.', function (v) {
-      if (!/^\d{4,8}$/.test(v)) return 'Use 4 to 8 numbers.';
-      state.pin = v; save();
-      if (then) then();
-    });
-  }
+// ---------- Parent screen ----------
+function renderParent() {
+  $('pBalance').textContent = fmt(state.balance);
 
-  $('openParent').addEventListener('click', function () {
-    if (!state.pin) return setPin(showParent);
-    askPin('Parent PIN', 'Enter the PIN to approve chores.', function (v) {
-      if (v !== state.pin) return 'Wrong PIN.';
-      showParent();
-    });
-  });
-  $('changePin').addEventListener('click', function () { setPin(); });
-
-  function showParent() { $('home').hidden = true; $('parent').hidden = false; renderParent(); window.scrollTo(0, 0); }
-  $('closeParent').addEventListener('click', function () {
-    $('parent').hidden = true; $('home').hidden = false; renderHome(); window.scrollTo(0, 0);
+  const n = tardies();
+  $('tardyStatus').textContent = n === null ? 'Not set yet today, so chores are locked. Tap how many tardies Layla had today.'
+    : n > 1 ? 'Chores are locked for today (2 or more tardies).'
+    : 'Chores are unlocked for today (' + n + (n === 1 ? ' tardy).' : ' tardies).');
+  document.querySelectorAll('[data-tardy]').forEach(b => {
+    b.classList.toggle('picked', n !== null && Number(b.dataset.tardy) === Math.min(n, 2));
   });
 
-  // ---------- Parent screen ----------
-  function renderParent() {
-    $('pBalance').textContent = fmt(state.balance);
+  $('pendingList').innerHTML = pending.map(p =>
+    '<div class="card"><div class="title">' + esc(p.emoji) + ' ' + esc(p.name) + ' (+' + fmt(p.mins) + ')</div>' +
+    '<div class="sub">' + esc(when(p.ts)) + '</div>' +
+    '<img src="' + esc(p.photo) + '" alt="Photo of finished chore">' +
+    '<div class="row"><button class="btn good" data-approve="' + esc(p.id) + '">Approve</button>' +
+    '<button class="btn bad" data-reject="' + esc(p.id) + '">Not yet</button></div></div>'
+  ).join('') || '<div class="card empty">Nothing waiting.</div>';
 
-    var n = tardies();
-    $('tardyStatus').textContent = n === null ? 'Not set yet today, so chores are locked. Tap how many tardies Layla had today.'
-      : n > 1 ? 'Chores are locked for today (2 or more tardies).'
-      : 'Chores are unlocked for today (' + n + (n === 1 ? ' tardy).' : ' tardies).');
-    Array.prototype.forEach.call(document.querySelectorAll('[data-tardy]'), function (b) {
-      b.classList.toggle('picked', n !== null && Number(b.dataset.tardy) === Math.min(n, 2));
-    });
-
-    $('pendingList').innerHTML = state.pending.map(function (p) {
-      return '<div class="card"><div class="title">' + esc(p.emoji) + ' ' + esc(p.name) + ' (+' + fmt(p.mins) + ')</div>' +
-        '<div class="sub">' + esc(when(p.ts)) + '</div>' +
-        '<img src="' + esc(p.photo) + '" alt="Photo of finished chore">' +
-        '<div class="row"><button class="btn good" data-approve="' + esc(p.id) + '">Approve</button>' +
-        '<button class="btn bad" data-reject="' + esc(p.id) + '">Not yet</button></div></div>';
-    }).join('') || '<div class="card empty">Nothing waiting.</div>';
-
-    $('editList').innerHTML = state.chores.map(function (c) {
-      return '<div class="edit-row" data-id="' + esc(c.id) + '">' +
-        '<input type="text" data-f="emoji" value="' + esc(c.emoji) + '" aria-label="Emoji">' +
-        '<input type="text" data-f="name" value="' + esc(c.name) + '" aria-label="Chore name">' +
-        '<input type="number" data-f="mins" inputmode="numeric" min="1" value="' + esc(c.mins) + '" aria-label="Minutes">' +
-        '<button class="del" data-del="' + esc(c.id) + '" aria-label="Delete chore">✕</button></div>';
-    }).join('');
-
-    $('history').innerHTML = state.history.map(function (h) {
-      var sign = h.type === 'spend' ? '<span class="minus">−' + fmt(h.mins) + '</span>' :
-        h.type === 'reject' ? '<span class="minus">not approved</span>' :
-        '<span class="plus">+' + fmt(h.mins) + '</span>';
-      return '<div class="hist"><span>' + esc(h.name) + '<br><span class="sub">' + esc(when(h.ts)) + '</span></span>' + sign + '</div>';
-    }).join('') || '<div class="empty">Nothing yet.</div>';
+  // Do not rebuild the chore editor while a parent is typing in it
+  const list = $('editList');
+  if (!list.contains(document.activeElement) || list.children.length !== state.chores.length) {
+    list.innerHTML = state.chores.map(c =>
+      '<div class="edit-row" data-id="' + esc(c.id) + '">' +
+      '<input type="text" data-f="emoji" value="' + esc(c.emoji) + '" aria-label="Emoji">' +
+      '<input type="text" data-f="name" value="' + esc(c.name) + '" aria-label="Chore name">' +
+      '<input type="number" data-f="mins" inputmode="numeric" min="1" value="' + esc(c.mins) + '" aria-label="Minutes">' +
+      '<button class="del" data-del="' + esc(c.id) + '" aria-label="Delete chore">✕</button></div>'
+    ).join('');
   }
 
-  $('pendingList').addEventListener('click', function (e) {
-    var a = e.target.dataset.approve, r = e.target.dataset.reject, id = a || r;
-    if (!id) return;
-    var p = state.pending.filter(function (x) { return x.id === id; })[0];
-    if (!p) return;
-    state.pending = state.pending.filter(function (x) { return x.id !== id; });
-    if (a) {
-      state.balance += p.mins;
-      state.done[p.choreId] = today(p.ts);
-      log('earn', p.name, p.mins);
-    } else {
-      log('reject', p.name, p.mins);
-    }
-    save(); renderParent();
-  });
+  $('history').innerHTML = (state.history || []).map(h => {
+    const sign = h.type === 'spend' ? '<span class="minus">−' + fmt(h.mins) + '</span>' :
+      h.type === 'reject' ? '<span class="minus">not approved</span>' :
+      '<span class="plus">+' + fmt(h.mins) + '</span>';
+    return '<div class="hist"><span>' + esc(h.name) + '<br><span class="sub">' + esc(when(h.ts)) + '</span></span>' + sign + '</div>';
+  }).join('') || '<div class="empty">Nothing yet.</div>';
+}
 
-  function adjust(mins, spend) {
-    mins = Math.round(Number(mins));
-    if (!mins || mins < 1) return;
-    if (spend) {
-      mins = Math.min(mins, state.balance);
-      if (!mins) return;
-      state.balance -= mins; log('spend', 'Phone time used', mins);
-    } else {
-      state.balance += mins; log('earn', 'Bonus', mins);
-    }
-    save(); renderParent();
+function withLog(type, name, mins) {
+  return [{ ts: Date.now(), type, name, mins }].concat(state.history || []).slice(0, 60);
+}
+
+$('pendingList').addEventListener('click', e => {
+  const a = e.target.dataset.approve, r = e.target.dataset.reject, id = a || r;
+  if (!id) return;
+  const p = pending.find(x => x.id === id);
+  if (!p) return;
+  const batch = writeBatch(db);
+  batch.delete(doc(pendingCol, id));
+  if (a) {
+    const done = Object.assign({}, state.done || {}, { [p.choreId]: today(p.ts) });
+    batch.update(stateRef, { balance: increment(p.mins), done, history: withLog('earn', p.name, p.mins) });
+  } else {
+    batch.update(stateRef, { history: withLog('reject', p.name, p.mins) });
   }
-  $('parent').addEventListener('click', function (e) {
-    if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
-    if (e.target.dataset.tardy) {
-      state.tardy = { day: today(), count: Number(e.target.dataset.tardy) };
-      save(); renderParent();
-    }
-  });
-  $('customSpend').addEventListener('click', function () { adjust($('customMins').value, true); $('customMins').value = ''; });
-  $('customAdd').addEventListener('click', function () { adjust($('customMins').value, false); $('customMins').value = ''; });
+  batch.commit().catch(failed);
+});
 
-  $('editList').addEventListener('change', function (e) {
-    var row = e.target.closest('.edit-row'), f = e.target.dataset.f;
-    if (!row || !f) return;
-    var c = state.chores.filter(function (x) { return x.id === row.dataset.id; })[0];
-    if (!c) return;
-    if (f === 'mins') c.mins = Math.max(1, Math.round(Number(e.target.value)) || 1);
-    else c[f] = e.target.value.trim() || (f === 'emoji' ? '⭐' : 'Chore');
-    save();
-  });
-  $('editList').addEventListener('click', function (e) {
-    var id = e.target.dataset.del;
-    if (!id) return;
-    state.chores = state.chores.filter(function (c) { return c.id !== id; });
-    save(); renderParent();
-  });
-  $('addChore').addEventListener('click', function () {
-    state.chores.push({ id: 'c' + Date.now(), emoji: '⭐', name: 'New chore', mins: 10 });
-    save(); renderParent();
-  });
+function adjust(mins, spend) {
+  mins = Math.round(Number(mins));
+  if (!mins || mins < 1) return;
+  if (spend) {
+    mins = Math.min(mins, state.balance);
+    if (!mins) return;
+    updateDoc(stateRef, { balance: increment(-mins), history: withLog('spend', 'Phone time used', mins) }).catch(failed);
+  } else {
+    updateDoc(stateRef, { balance: increment(mins), history: withLog('earn', 'Bonus', mins) }).catch(failed);
+  }
+}
+$('parent').addEventListener('click', e => {
+  if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
+  if (e.target.dataset.tardy) {
+    updateDoc(stateRef, { tardy: { day: today(), count: Number(e.target.dataset.tardy) } }).catch(failed);
+  }
+});
+$('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
+$('customAdd').addEventListener('click', () => { adjust($('customMins').value, false); $('customMins').value = ''; });
 
-  renderHome();
-  // Refresh "done today" when the app is reopened on a new day
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !$('home').hidden) renderHome();
-  });
+function saveChores(chores) { updateDoc(stateRef, { chores }).catch(failed); }
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
-})();
+$('editList').addEventListener('change', e => {
+  const row = e.target.closest('.edit-row'), f = e.target.dataset.f;
+  if (!row || !f) return;
+  const chores = state.chores.map(c => Object.assign({}, c));
+  const c = chores.find(x => x.id === row.dataset.id);
+  if (!c) return;
+  if (f === 'mins') c.mins = Math.min(240, Math.max(1, Math.round(Number(e.target.value)) || 1));
+  else c[f] = e.target.value.trim() || (f === 'emoji' ? '⭐' : 'Chore');
+  saveChores(chores);
+});
+$('editList').addEventListener('click', e => {
+  const id = e.target.dataset.del;
+  if (id) saveChores(state.chores.filter(c => c.id !== id));
+});
+$('addChore').addEventListener('click', () => {
+  saveChores(state.chores.concat([{ id: 'c' + Date.now(), emoji: '⭐', name: 'New chore', mins: 10 }]));
+});
+
+// Refresh "done today" and the daily lock when the app is reopened on a new day
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
