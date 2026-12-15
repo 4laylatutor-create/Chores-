@@ -148,6 +148,16 @@
       <div class="sub" id="tardyStatus" style="margin-top:10px"></div>
     </div>
 
+    <h2>On time to class today</h2>
+    <div class="card">
+      <div class="row" style="align-items:center">
+        <button class="btn ghost" id="onTimeMinus" aria-label="One less on time">−</button>
+        <div class="tardy-count" id="onTimeCount">0</div>
+        <button class="btn good" id="onTimePlus" aria-label="One more on time">+</button>
+      </div>
+      <div class="sub" id="onTimeStatus" style="margin-top:10px"></div>
+    </div>
+
     <h2>Chores lock</h2>
     <div class="card">
       <div class="title" id="lockStatus" style="margin-bottom:12px"></div>
@@ -280,6 +290,9 @@ function removedChores() {
   const n = Math.min(tardies(), 2);
   return state.chores.map((c, i) => ({ c, i })).sort((a, b) => a.c.mins - b.c.mins || a.i - b.i).slice(0, n).map(x => x.c);
 }
+// Each on-time arrival to class earns this many minutes straight away
+const ON_TIME_MINS = 15;
+function onTimes() { return state && state.onTime && state.onTime.day === today() ? state.onTime.count : 0; }
 // The manual lock: chores start each day locked until a parent unlocks them for that day
 function manualLocked() { return !state || state.unlockedDay !== today(); }
 function locked() { return manualLocked() || tardies() >= 3; }
@@ -460,6 +473,12 @@ function renderParent() {
     : n >= 3 ? 'Chores are locked for today automatically.'
     : 'Removed for today: ' + (gone.join(' and ') || 'nothing (no chores)') + '.';
 
+  const ot = onTimes();
+  $('onTimeCount').textContent = ot;
+  $('onTimeMinus').disabled = ot === 0;
+  $('onTimeStatus').textContent = 'Each + adds ' + fmt(ON_TIME_MINS) + ' to her phone time.' +
+    (ot ? ' Earned today: ' + fmt(ot * ON_TIME_MINS) + '.' : '');
+
   const isLocked = manualLocked();
   $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : n >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
   $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
@@ -531,6 +550,20 @@ $('lockBtn').addEventListener('click', () => {
   updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
 function setTardies(n) { updateDoc(stateRef, { tardy: { day: today(), count: Math.max(0, n) } }).catch(failed); }
+$('onTimePlus').addEventListener('click', () => {
+  updateDoc(stateRef, {
+    onTime: { day: today(), count: onTimes() + 1 },
+    balance: increment(ON_TIME_MINS), history: withLog('earn', 'On time to class', ON_TIME_MINS)
+  }).catch(failed);
+});
+$('onTimeMinus').addEventListener('click', () => {
+  if (!onTimes()) return;
+  const back = Math.min(ON_TIME_MINS, state.balance);
+  updateDoc(stateRef, {
+    onTime: { day: today(), count: onTimes() - 1 },
+    balance: increment(-back), history: withLog('spend', 'On time to class undone', back)
+  }).catch(failed);
+});
 $('tardyPlus').addEventListener('click', () => setTardies(tardies() + 1));
 $('tardyMinus').addEventListener('click', () => setTardies(tardies() - 1));
 $('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
