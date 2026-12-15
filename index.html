@@ -153,24 +153,31 @@
       <div class="time" id="pBalance">0m</div>
     </div>
 
-    <h2>Today's tardies</h2>
+    <h2>School today</h2>
     <div class="card">
-      <div class="row" style="align-items:center">
+      <div class="title">On time to class</div>
+      <div class="row" style="align-items:center; margin-top:8px">
+        <button class="btn ghost" id="onTimeMinus" aria-label="One less on time">−</button>
+        <div class="tardy-count good-ink" id="onTimeCount">0</div>
+        <button class="btn ghost" id="onTimePlus" aria-label="One more on time">+</button>
+      </div>
+      <div class="sub" id="onTimeStatus" style="margin:8px 0 18px"></div>
+
+      <div class="title">Tardies</div>
+      <div class="row" style="align-items:center; margin-top:8px">
         <button class="btn ghost" id="tardyMinus" aria-label="One less tardy">−</button>
-        <div class="tardy-count" id="tardyCount">0</div>
+        <div class="tardy-count bad-ink" id="tardyCount">0</div>
         <button class="btn ghost" id="tardyPlus" aria-label="One more tardy">+</button>
       </div>
-      <div class="sub" id="tardyStatus" style="margin-top:10px"></div>
-    </div>
+      <div class="sub" id="tardyStatus" style="margin-top:8px"></div>
 
-    <h2>On time to class today</h2>
-    <div class="card">
-      <div class="row" style="align-items:center">
-        <button class="btn ghost" id="onTimeMinus" aria-label="One less on time">−</button>
-        <div class="tardy-count" id="onTimeCount">0</div>
-        <button class="btn good" id="onTimePlus" aria-label="One more on time">+</button>
+      <div id="schoolSave" hidden>
+        <div class="note" style="margin:14px 0 10px">Not saved yet. Nothing changes for Layla until you tap Save.</div>
+        <div class="row">
+          <button class="btn good" id="schoolSaveBtn">Save</button>
+          <button class="btn ghost" id="schoolCancelBtn">Cancel</button>
+        </div>
       </div>
-      <div class="sub" id="onTimeStatus" style="margin-top:10px"></div>
     </div>
 
     <h2>Chores lock</h2>
@@ -209,6 +216,7 @@
 
     <h2>History</h2>
     <div class="card" id="history"></div>
+    <button class="link" id="clearHistory" style="margin-top:10px">Clear history</button>
     <button class="link" data-signout>Sign out</button>
   </section>
 </main>
@@ -304,8 +312,8 @@ function failed(e) { console.error(e); toast('That did not save. Check the inter
 // Tardies count for one day only and escalate:
 // 1st removes the lowest-minute chore, 2nd also removes the next lowest, 3rd locks everything.
 function tardies() { return state && state.tardy && state.tardy.day === today() ? state.tardy.count : 0; }
-function removedChores() {
-  const n = Math.min(tardies(), 2);
+function removedChores(count) {
+  const n = Math.min(count === undefined ? tardies() : count, 2);
   return state.chores.map((c, i) => ({ c, i })).sort((a, b) => a.c.mins - b.c.mins || a.i - b.i).slice(0, n).map(x => x.c);
 }
 // Each on-time arrival to class earns this many minutes straight away
@@ -322,7 +330,8 @@ function withDay(patch) {
 function recordHtml() {
   const days = Object.assign({}, state.days || {});
   if (tardies() || onTimes()) days[today()] = { tardy: tardies(), onTime: onTimes() };
-  const keys = Object.keys(days).sort((a, b) => dayTime(b) - dayTime(a)).slice(0, 14);
+  const keys = Object.keys(days).filter(k => days[k].tardy || days[k].onTime)
+    .sort((a, b) => dayTime(b) - dayTime(a)).slice(0, 14);
   if (!keys.length) return '<div class="empty">Nothing recorded yet.</div>';
   let ot = 0, td = 0;
   const rows = keys.map(k => {
@@ -511,21 +520,23 @@ $('submitChore').addEventListener('click', async () => {
 function renderParent() {
   $('pBalance').textContent = fmt(state.balance);
 
-  const n = tardies(), gone = removedChores().map(c => c.name + ' (' + fmt(c.mins) + ')');
-  $('tardyCount').textContent = n;
-  $('tardyMinus').disabled = n === 0;
-  $('tardyStatus').textContent = n === 0 ? 'No tardies today. All chores are available.'
-    : n >= 3 ? 'Chores are locked for today automatically.'
-    : 'Removed for today: ' + (gone.join(' and ') || 'nothing (no chores)') + '.';
-
-  const ot = onTimes();
+  // The + and − buttons only change a draft on this phone; nothing is stored until Save
+  if (draft && draft.day !== today()) draft = null;
+  const n = draft ? draft.tardy : tardies(), ot = draft ? draft.onTime : onTimes();
+  const gone = removedChores(n).map(c => c.name + ' (' + fmt(c.mins) + ')');
   $('onTimeCount').textContent = ot;
   $('onTimeMinus').disabled = ot === 0;
-  $('onTimeStatus').textContent = 'Each + adds ' + fmt(ON_TIME_MINS) + ' to her phone time.' +
-    (ot ? ' Earned today: ' + fmt(ot * ON_TIME_MINS) + '.' : '');
+  $('onTimeStatus').textContent = 'Each one adds ' + fmt(ON_TIME_MINS) + ' to her phone time.' +
+    (ot ? ' Today: ' + fmt(ot * ON_TIME_MINS) + '.' : '');
+  $('tardyCount').textContent = n;
+  $('tardyMinus').disabled = n === 0;
+  $('tardyStatus').textContent = n === 0 ? 'No tardies. All chores are available.'
+    : n >= 3 ? 'Chores are locked for today automatically.'
+    : 'Removed for today: ' + (gone.join(' and ') || 'nothing (no chores)') + '.';
+  $('schoolSave').hidden = !draft || (draft.tardy === tardies() && draft.onTime === onTimes());
 
   const isLocked = manualLocked();
-  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : n >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
+  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : tardies() >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
   $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
   $('lockBtn').className = isLocked ? 'btn good' : 'btn bad';
 
@@ -596,28 +607,48 @@ $('parent').addEventListener('click', e => {
 $('lockBtn').addEventListener('click', () => {
   updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
-function setTardies(n) {
-  n = Math.max(0, n);
-  updateDoc(stateRef, { tardy: { day: today(), count: n }, days: withDay({ tardy: n }) }).catch(failed);
+let draft = null;   // { day, onTime, tardy } while the parent is adjusting, before Save
+function nudge(field, by) {
+  if (!draft || draft.day !== today()) draft = { day: today(), onTime: onTimes(), tardy: tardies() };
+  draft[field] = Math.max(0, draft[field] + by);
+  renderParent();
 }
-$('onTimePlus').addEventListener('click', () => {
-  updateDoc(stateRef, {
-    onTime: { day: today(), count: onTimes() + 1 }, days: withDay({ onTime: onTimes() + 1 }),
-    balance: increment(ON_TIME_MINS), history: withLog('earn', 'On time to class', ON_TIME_MINS)
-  }).catch(failed);
+$('onTimePlus').addEventListener('click', () => nudge('onTime', 1));
+$('onTimeMinus').addEventListener('click', () => nudge('onTime', -1));
+$('tardyPlus').addEventListener('click', () => nudge('tardy', 1));
+$('tardyMinus').addEventListener('click', () => nudge('tardy', -1));
+$('schoolCancelBtn').addEventListener('click', () => { draft = null; renderParent(); });
+$('schoolSaveBtn').addEventListener('click', () => {
+  if (!draft || draft.day !== today()) { draft = null; return renderParent(); }
+  const d = draft, diff = d.onTime - onTimes();
+  const change = {
+    onTime: { day: d.day, count: d.onTime }, tardy: { day: d.day, count: d.tardy },
+    days: withDay({ onTime: d.onTime, tardy: d.tardy })
+  };
+  if (diff > 0) {
+    change.balance = increment(diff * ON_TIME_MINS);
+    change.history = withLog('earn', 'On time to class' + (diff > 1 ? ' ×' + diff : ''), diff * ON_TIME_MINS);
+  } else if (diff < 0) {
+    const back = Math.min(-diff * ON_TIME_MINS, state.balance);
+    change.balance = increment(-back);
+    change.history = withLog('spend', 'On time to class corrected', back);
+  }
+  draft = null;
+  updateDoc(stateRef, change).catch(failed);
+  renderParent();
 });
-$('onTimeMinus').addEventListener('click', () => {
-  if (!onTimes()) return;
-  const back = Math.min(ON_TIME_MINS, state.balance);
-  updateDoc(stateRef, {
-    onTime: { day: today(), count: onTimes() - 1 }, days: withDay({ onTime: onTimes() - 1 }),
-    balance: increment(-back), history: withLog('spend', 'On time to class undone', back)
-  }).catch(failed);
+
+let clearArmed;
+$('clearHistory').addEventListener('click', () => {
+  const b = $('clearHistory');
+  if (b.dataset.armed) {
+    clearTimeout(clearArmed); delete b.dataset.armed; b.textContent = 'Clear history';
+    updateDoc(stateRef, { history: [] }).catch(failed);
+  } else {
+    b.dataset.armed = '1'; b.textContent = 'Tap again to clear the history list';
+    clearArmed = setTimeout(() => { delete b.dataset.armed; b.textContent = 'Clear history'; }, 4000);
+  }
 });
-$('tardyPlus').addEventListener('click', () => setTardies(tardies() + 1));
-$('tardyMinus').addEventListener('click', () => setTardies(tardies() - 1));
-$('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
-$('customAdd').addEventListener('click', () => { adjust($('customMins').value, false); $('customMins').value = ''; });
 
 function saveChores(chores) { updateDoc(stateRef, { chores }).catch(failed); }
 
