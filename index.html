@@ -84,6 +84,7 @@
   .hist .minus { color: var(--bad); font-weight: 700; white-space: nowrap; }
   .empty { color: var(--muted); text-align: center; padding: 14px; }
   .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 6px; }
+  .tardy-count { text-align: center; font-size: 40px; font-weight: 800; }
   .field { margin-bottom: 10px; }
   .link { display: block; margin: 28px auto 0; color: var(--muted); font-size: 14px; text-decoration: underline; }
   .center { text-align: center; color: var(--muted); padding: 60px 20px; }
@@ -135,6 +136,16 @@
     <div class="balance">
       <small>Layla's phone time</small>
       <div class="time" id="pBalance">0m</div>
+    </div>
+
+    <h2>Today's tardies</h2>
+    <div class="card">
+      <div class="row" style="align-items:center">
+        <button class="btn ghost" id="tardyMinus" aria-label="One less tardy">−</button>
+        <div class="tardy-count" id="tardyCount">0</div>
+        <button class="btn ghost" id="tardyPlus" aria-label="One more tardy">+</button>
+      </div>
+      <div class="sub" id="tardyStatus" style="margin-top:10px"></div>
     </div>
 
     <h2>Chores lock</h2>
@@ -262,8 +273,16 @@ function toast(msg) {
 }
 function failed(e) { console.error(e); toast('That did not save. Check the internet and try again.'); }
 
-// Chores start each day locked and stay locked until a parent unlocks them for that day
-function locked() { return !state || state.unlockedDay !== today(); }
+// Tardies count for one day only and escalate:
+// 1st removes the lowest-minute chore, 2nd also removes the next lowest, 3rd locks everything.
+function tardies() { return state && state.tardy && state.tardy.day === today() ? state.tardy.count : 0; }
+function removedChores() {
+  const n = Math.min(tardies(), 2);
+  return state.chores.map((c, i) => ({ c, i })).sort((a, b) => a.c.mins - b.c.mins || a.i - b.i).slice(0, n).map(x => x.c);
+}
+// The manual lock: chores start each day locked until a parent unlocks them for that day
+function manualLocked() { return !state || state.unlockedDay !== today(); }
+function locked() { return manualLocked() || tardies() >= 3; }
 
 // ---------- sign in ----------
 $('signinForm').addEventListener('submit', async e => {
@@ -329,7 +348,10 @@ function renderHome() {
 
   const isLocked = locked(), lock = $('lockNote');
   lock.hidden = !isLocked;
-  lock.textContent = '🔒 Chores are locked. Ask a parent to unlock them.';
+  lock.textContent = tardies() >= 3
+    ? '🔒 Chores are locked today because of 3 tardies. Try again tomorrow!'
+    : '🔒 Chores are locked. Ask a parent to unlock them.';
+  const removed = removedChores().map(c => c.id);
 
   const note = $('pendingNote');
   if (pending.length) {
@@ -343,7 +365,8 @@ function renderHome() {
   $('choreList').innerHTML = state.chores.map(c => {
     const isPending = pending.some(p => p.choreId === c.id);
     const isDone = (state.done || {})[c.id] === t;
-    const status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
+    const status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓'
+      : removed.includes(c.id) ? 'Not available today (tardy)' : '';
     return '<button class="chore" data-id="' + esc(c.id) + '"' + (status || isLocked ? ' disabled' : '') + '>' +
       '<span class="emoji">' + esc(c.emoji) + '</span>' +
       '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
@@ -357,7 +380,7 @@ $('choreList').addEventListener('click', e => {
   const b = e.target.closest('.chore');
   if (!b || b.disabled || locked()) return;
   current = state.chores.find(c => c.id === b.dataset.id);
-  if (!current) return;
+  if (!current || removedChores().includes(current)) return;
   photoData = null;
   $('dlgTitle').textContent = current.emoji + ' ' + current.name;
   $('dlgSub').textContent = 'Finish the chore, then take a photo to show it is done. You will earn ' + fmt(current.mins) + '.';
@@ -410,7 +433,7 @@ function shrink(file, cb) {
 
 $('submitChore').addEventListener('click', async () => {
   if (!current || !photoData) return;
-  if (locked()) { $('choreDlg').close(); return; }
+  if (locked() || removedChores().some(c => c.id === current.id)) { $('choreDlg').close(); return; }
   if (!navigator.onLine) { $('dlgErr').textContent = 'No internet. Connect and try again.'; return; }
   $('submitChore').disabled = true; $('submitChore').textContent = 'Sending…';
   try {
@@ -430,8 +453,15 @@ $('submitChore').addEventListener('click', async () => {
 function renderParent() {
   $('pBalance').textContent = fmt(state.balance);
 
-  const isLocked = locked();
-  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : '🔓 Chores are unlocked for today';
+  const n = tardies(), gone = removedChores().map(c => c.name + ' (' + fmt(c.mins) + ')');
+  $('tardyCount').textContent = n;
+  $('tardyMinus').disabled = n === 0;
+  $('tardyStatus').textContent = n === 0 ? 'No tardies today. All chores are available.'
+    : n >= 3 ? 'Chores are locked for today automatically.'
+    : 'Removed for today: ' + (gone.join(' and ') || 'nothing (no chores)') + '.';
+
+  const isLocked = manualLocked();
+  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : n >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
   $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
   $('lockBtn').className = isLocked ? 'btn good' : 'btn bad';
 
@@ -498,8 +528,11 @@ $('parent').addEventListener('click', e => {
   if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
 });
 $('lockBtn').addEventListener('click', () => {
-  updateDoc(stateRef, { unlockedDay: locked() ? today() : null }).catch(failed);
+  updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
+function setTardies(n) { updateDoc(stateRef, { tardy: { day: today(), count: Math.max(0, n) } }).catch(failed); }
+$('tardyPlus').addEventListener('click', () => setTardies(tardies() + 1));
+$('tardyMinus').addEventListener('click', () => setTardies(tardies() - 1));
 $('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
 $('customAdd').addEventListener('click', () => { adjust($('customMins').value, false); $('customMins').value = ''; });
 
