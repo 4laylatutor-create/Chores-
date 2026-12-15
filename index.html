@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Layla's Chores</title>
+<meta name="theme-color" content="#5b3df5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chores">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #f6f3ff; --card: #ffffff; --ink: #1f1740; --muted: #6f6890;
+    --brand: #5b3df5; --brand-dark: #4327d6; --good: #12a06a; --bad: #d8413f;
+    --warn-bg: #fff4d6; --warn-ink: #7a5600; --line: #e6e0fa;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink);
+    padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px);
+    min-height: 100vh;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 16px; margin: 24px 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  .icon-btn { font-size: 14px; font-weight: 600; color: var(--brand); padding: 10px 12px; border-radius: 12px; background: #ebe6ff; }
+  .balance {
+    background: linear-gradient(135deg, var(--brand), #9b5cf6); color: #fff;
+    border-radius: 24px; padding: 24px; text-align: center;
+    box-shadow: 0 10px 24px rgba(91, 61, 245, .3);
+  }
+  .balance small { display: block; opacity: .85; font-size: 14px; }
+  .balance .time { font-size: 52px; font-weight: 800; line-height: 1.1; margin: 4px 0; }
+  .note { background: var(--warn-bg); color: var(--warn-ink); border-radius: 14px; padding: 12px 14px; margin-top: 12px; font-size: 15px; }
+  .chore {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+    background: var(--card); border-radius: 18px; padding: 14px 16px; margin-bottom: 10px;
+    box-shadow: 0 2px 6px rgba(31, 23, 64, .06);
+  }
+  .chore:active { transform: scale(.98); }
+  .chore .emoji { font-size: 30px; width: 40px; text-align: center; }
+  .chore .name { flex: 1; font-size: 17px; font-weight: 600; }
+  .chore .mins { background: #ebe6ff; color: var(--brand-dark); font-weight: 700; padding: 6px 10px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+  .chore[disabled] { opacity: .55; }
+  .chore .status { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .btn { display: block; width: 100%; padding: 15px; border-radius: 14px; font-weight: 700; font-size: 17px; background: var(--brand); color: #fff; text-align: center; }
+  .btn:disabled { opacity: .4; }
+  .btn.ghost { background: #ebe6ff; color: var(--brand-dark); }
+  .btn.good { background: var(--good); }
+  .btn.bad { background: #fde6e5; color: var(--bad); }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  dialog {
+    border: 0; border-radius: 24px; padding: 22px; width: calc(100% - 32px); max-width: 440px;
+    color: var(--ink); box-shadow: 0 20px 60px rgba(0, 0, 0, .3);
+  }
+  dialog::backdrop { background: rgba(31, 23, 64, .55); }
+  dialog h3 { margin: 0 0 6px; font-size: 21px; }
+  dialog p { margin: 0 0 16px; color: var(--muted); }
+  dialog .btn { margin-top: 10px; }
+  .preview { width: 100%; max-height: 300px; object-fit: contain; border-radius: 14px; background: #eee; margin-bottom: 4px; }
+  input[type=text], input[type=number], input[type=password] {
+    font: inherit; width: 100%; padding: 13px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink);
+  }
+  input:focus { outline: none; border-color: var(--brand); }
+  .card { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 10px; box-shadow: 0 2px 6px rgba(31, 23, 64, .06); }
+  .card img { width: 100%; border-radius: 12px; margin: 10px 0; }
+  .card .title { font-weight: 700; font-size: 17px; }
+  .card .sub { color: var(--muted); font-size: 14px; }
+  .edit-row { display: grid; grid-template-columns: 52px 1fr 70px 40px; gap: 6px; margin-bottom: 8px; align-items: center; }
+  .edit-row input { padding: 10px 8px; }
+  .edit-row .del { color: var(--bad); font-size: 20px; }
+  .hist { font-size: 14px; display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .hist:last-child { border: 0; }
+  .hist .plus { color: var(--good); font-weight: 700; white-space: nowrap; }
+  .hist .minus { color: var(--bad); font-weight: 700; white-space: nowrap; }
+  .empty { color: var(--muted); text-align: center; padding: 14px; }
+  .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <!-- ============ Layla's screen ============ -->
+  <section id="home">
+    <header>
+      <h1>Hi Layla 👋</h1>
+      <button class="icon-btn" id="openParent">🔒 Parent</button>
+    </header>
+    <div class="balance">
+      <small>Phone time earned</small>
+      <div class="time" id="balance">0m</div>
+      <small id="balanceSub">Do a chore to earn more</small>
+    </div>
+    <div class="note" id="pendingNote" hidden></div>
+    <h2>Pick a chore</h2>
+    <div id="choreList"></div>
+  </section>
+
+  <!-- ============ Parent screen ============ -->
+  <section id="parent" hidden>
+    <header>
+      <h1>Parent</h1>
+      <button class="icon-btn" id="closeParent">Done</button>
+    </header>
+    <div class="balance">
+      <small>Layla's phone time</small>
+      <div class="time" id="pBalance">0m</div>
+    </div>
+
+    <h2>Waiting for approval</h2>
+    <div id="pendingList"></div>
+
+    <h2>Layla used phone time</h2>
+    <div class="card">
+      <div class="row">
+        <button class="btn ghost" data-spend="15">−15m</button>
+        <button class="btn ghost" data-spend="30">−30m</button>
+        <button class="btn ghost" data-spend="60">−1h</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input type="number" id="customMins" inputmode="numeric" min="1" placeholder="Minutes">
+        <button class="btn ghost" id="customSpend">Take off</button>
+        <button class="btn ghost" id="customAdd">Add bonus</button>
+      </div>
+    </div>
+
+    <h2>Chores</h2>
+    <div class="card">
+      <div class="sub" style="margin-bottom:10px">Emoji, name, minutes earned. Each chore can be done once a day.</div>
+      <div id="editList"></div>
+      <button class="btn ghost" id="addChore">+ Add chore</button>
+    </div>
+
+    <h2>History</h2>
+    <div class="card" id="history"></div>
+
+    <button class="btn ghost" id="changePin" style="margin-top:16px">Change PIN</button>
+  </section>
+</main>
+
+<!-- Do a chore -->
+<dialog id="choreDlg">
+  <h3 id="dlgTitle"></h3>
+  <p id="dlgSub"></p>
+  <img class="preview" id="preview" alt="Your photo" hidden>
+  <input type="file" id="photoInput" accept="image/*" capture="environment" hidden>
+  <button class="btn ghost" id="takePhoto">📸 Take a photo</button>
+  <div class="err" id="dlgErr"></div>
+  <button class="btn" id="submitChore" disabled>Send for approval</button>
+  <button class="btn ghost" id="cancelChore">Cancel</button>
+</dialog>
+
+<!-- PIN -->
+<dialog id="pinDlg">
+  <form method="dialog" id="pinForm">
+    <h3 id="pinTitle">Parent PIN</h3>
+    <p id="pinSub"></p>
+    <input type="password" id="pinInput" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
+    <div class="err" id="pinErr"></div>
+    <button class="btn" type="submit">OK</button>
+    <button class="btn ghost" type="button" id="pinCancel">Cancel</button>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  var KEY = 'layla-chores-v1';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var DEFAULT_CHORES = [
+    { id: 'c1', emoji: '🛏️', name: 'Make my bed', mins: 10 },
+    { id: 'c2', emoji: '🧹', name: 'Tidy my room', mins: 20 },
+    { id: 'c3', emoji: '🍽️', name: 'Do the dishes', mins: 15 },
+    { id: 'c4', emoji: '🧺', name: 'Put away laundry', mins: 15 },
+    { id: 'c5', emoji: '🗑️', name: 'Take out the bins', mins: 10 },
+    { id: 'c6', emoji: '🧽', name: 'Wipe the table', mins: 5 },
+    { id: 'c7', emoji: '🌀', name: 'Vacuum', mins: 20 }
+  ];
+
+  var state = load();
+
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.chores)) return s;
+    } catch (e) {}
+    return { chores: DEFAULT_CHORES, balance: 0, pending: [], history: [], done: {}, pin: null };
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+    catch (e) { return false; }
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmt(m) {
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h && r) return h + 'h ' + r + 'm';
+    if (h) return h + 'h';
+    return r + 'm';
+  }
+  function today(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  function when(ts) {
+    return new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+  function log(type, name, mins) {
+    state.history.unshift({ ts: Date.now(), type: type, name: name, mins: mins });
+    state.history = state.history.slice(0, 60);
+  }
+
+  // ---------- Layla's screen ----------
+  function renderHome() {
+    $('balance').textContent = fmt(state.balance);
+    $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it' : 'Do a chore to earn more';
+
+    var note = $('pendingNote');
+    if (state.pending.length) {
+      var total = state.pending.reduce(function (a, p) { return a + p.mins; }, 0);
+      note.hidden = false;
+      note.textContent = '⏳ ' + state.pending.length + (state.pending.length === 1 ? ' chore' : ' chores') +
+        ' waiting for a parent to check (' + fmt(total) + ')';
+    } else note.hidden = true;
+
+    var t = today();
+    $('choreList').innerHTML = state.chores.map(function (c) {
+      var isPending = state.pending.some(function (p) { return p.choreId === c.id; });
+      var isDone = state.done[c.id] === t;
+      var status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
+      return '<button class="chore" data-id="' + esc(c.id) + '"' + (status ? ' disabled' : '') + '>' +
+        '<span class="emoji">' + esc(c.emoji) + '</span>' +
+        '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
+        '<span class="mins">+' + fmt(c.mins) + '</span></button>';
+    }).join('') || '<div class="empty">No chores yet. Ask a parent to add some.</div>';
+  }
+
+  var current = null, photoData = null;
+
+  $('choreList').addEventListener('click', function (e) {
+    var b = e.target.closest('.chore');
+    if (!b || b.disabled) return;
+    current = state.chores.filter(function (c) { return c.id === b.dataset.id; })[0];
+    if (!current) return;
+    photoData = null;
+    $('dlgTitle').textContent = current.emoji + ' ' + current.name;
+    $('dlgSub').textContent = 'Finish the chore, then take a photo to show it is done. You will earn ' + fmt(current.mins) + '.';
+    $('preview').hidden = true;
+    $('dlgErr').textContent = '';
+    $('takePhoto').textContent = '📸 Take a photo';
+    $('submitChore').disabled = true;
+    $('photoInput').value = '';
+    $('choreDlg').showModal();
+  });
+
+  $('takePhoto').addEventListener('click', function () { $('photoInput').click(); });
+  $('cancelChore').addEventListener('click', function () { $('choreDlg').close(); });
+
+  $('photoInput').addEventListener('change', function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    $('dlgErr').textContent = '';
+    shrink(file, function (data) {
+      if (!data) { $('dlgErr').textContent = 'That photo did not work. Try again.'; return; }
+      photoData = data;
+      $('preview').src = data;
+      $('preview').hidden = false;
+      $('takePhoto').textContent = '📸 Retake photo';
+      $('submitChore').disabled = false;
+    });
+  });
+
+  // Shrink the photo so it fits in the phone's storage
+  function shrink(file, cb) {
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      var max = 900, s = Math.min(1, max / Math.max(img.width, img.height));
+      var cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url);
+      cb(cv.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+
+  $('submitChore').addEventListener('click', function () {
+    if (!current || !photoData) return;
+    state.pending.push({
+      id: 'p' + Date.now(), choreId: current.id, name: current.name, emoji: current.emoji,
+      mins: current.mins, photo: photoData, ts: Date.now()
+    });
+    if (!save()) {
+      state.pending.pop();
+      $('dlgErr').textContent = 'Storage is full. Ask a parent to approve the waiting chores first.';
+      return;
+    }
+    $('choreDlg').close();
+    renderHome();
+  });
+
+  // ---------- PIN ----------
+  function askPin(title, sub, cb) {
+    $('pinTitle').textContent = title;
+    $('pinSub').textContent = sub;
+    $('pinInput').value = '';
+    $('pinErr').textContent = '';
+    $('pinForm').onsubmit = function (e) {
+      e.preventDefault();
+      var v = $('pinInput').value.trim();
+      var err = cb(v);
+      if (err) { $('pinErr').textContent = err; $('pinInput').value = ''; }
+      else $('pinDlg').close();
+    };
+    $('pinDlg').showModal();
+    $('pinInput').focus();
+  }
+  $('pinCancel').addEventListener('click', function () { $('pinDlg').close(); });
+
+  function setPin(then) {
+    askPin('Choose a parent PIN', 'At least 4 numbers. Layla should not know it.', function (v) {
+      if (!/^\d{4,8}$/.test(v)) return 'Use 4 to 8 numbers.';
+      state.pin = v; save();
+      if (then) then();
+    });
+  }
+
+  $('openParent').addEventListener('click', function () {
+    if (!state.pin) return setPin(showParent);
+    askPin('Parent PIN', 'Enter the PIN to approve chores.', function (v) {
+      if (v !== state.pin) return 'Wrong PIN.';
+      showParent();
+    });
+  });
+  $('changePin').addEventListener('click', function () { setPin(); });
+
+  function showParent() { $('home').hidden = true; $('parent').hidden = false; renderParent(); window.scrollTo(0, 0); }
+  $('closeParent').addEventListener('click', function () {
+    $('parent').hidden = true; $('home').hidden = false; renderHome(); window.scrollTo(0, 0);
+  });
+
+  // ---------- Parent screen ----------
+  function renderParent() {
+    $('pBalance').textContent = fmt(state.balance);
+
+    $('pendingList').innerHTML = state.pending.map(function (p) {
+      return '<div class="card"><div class="title">' + esc(p.emoji) + ' ' + esc(p.name) + ' (+' + fmt(p.mins) + ')</div>' +
+        '<div class="sub">' + esc(when(p.ts)) + '</div>' +
+        '<img src="' + esc(p.photo) + '" alt="Photo of finished chore">' +
+        '<div class="row"><button class="btn good" data-approve="' + esc(p.id) + '">Approve</button>' +
+        '<button class="btn bad" data-reject="' + esc(p.id) + '">Not yet</button></div></div>';
+    }).join('') || '<div class="card empty">Nothing waiting.</div>';
+
+    $('editList').innerHTML = state.chores.map(function (c) {
+      return '<div class="edit-row" data-id="' + esc(c.id) + '">' +
+        '<input type="text" data-f="emoji" value="' + esc(c.emoji) + '" aria-label="Emoji">' +
+        '<input type="text" data-f="name" value="' + esc(c.name) + '" aria-label="Chore name">' +
+        '<input type="number" data-f="mins" inputmode="numeric" min="1" value="' + esc(c.mins) + '" aria-label="Minutes">' +
+        '<button class="del" data-del="' + esc(c.id) + '" aria-label="Delete chore">✕</button></div>';
+    }).join('');
+
+    $('history').innerHTML = state.history.map(function (h) {
+      var sign = h.type === 'spend' ? '<span class="minus">−' + fmt(h.mins) + '</span>' :
+        h.type === 'reject' ? '<span class="minus">not approved</span>' :
+        '<span class="plus">+' + fmt(h.mins) + '</span>';
+      return '<div class="hist"><span>' + esc(h.name) + '<br><span class="sub">' + esc(when(h.ts)) + '</span></span>' + sign + '</div>';
+    }).join('') || '<div class="empty">Nothing yet.</div>';
+  }
+
+  $('pendingList').addEventListener('click', function (e) {
+    var a = e.target.dataset.approve, r = e.target.dataset.reject, id = a || r;
+    if (!id) return;
+    var p = state.pending.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    state.pending = state.pending.filter(function (x) { return x.id !== id; });
+    if (a) {
+      state.balance += p.mins;
+      state.done[p.choreId] = today(p.ts);
+      log('earn', p.name, p.mins);
+    } else {
+      log('reject', p.name, p.mins);
+    }
+    save(); renderParent();
+  });
+
+  function adjust(mins, spend) {
+    mins = Math.round(Number(mins));
+    if (!mins || mins < 1) return;
+    if (spend) {
+      mins = Math.min(mins, state.balance);
+      if (!mins) return;
+      state.balance -= mins; log('spend', 'Phone time used', mins);
+    } else {
+      state.balance += mins; log('earn', 'Bonus', mins);
+    }
+    save(); renderParent();
+  }
+  $('parent').addEventListener('click', function (e) {
+    if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
+  });
+  $('customSpend').addEventListener('click', function () { adjust($('customMins').value, true); $('customMins').value = ''; });
+  $('customAdd').addEventListener('click', function () { adjust($('customMins').value, false); $('customMins').value = ''; });
+
+  $('editList').addEventListener('change', function (e) {
+    var row = e.target.closest('.edit-row'), f = e.target.dataset.f;
+    if (!row || !f) return;
+    var c = state.chores.filter(function (x) { return x.id === row.dataset.id; })[0];
+    if (!c) return;
+    if (f === 'mins') c.mins = Math.max(1, Math.round(Number(e.target.value)) || 1);
+    else c[f] = e.target.value.trim() || (f === 'emoji' ? '⭐' : 'Chore');
+    save();
+  });
+  $('editList').addEventListener('click', function (e) {
+    var id = e.target.dataset.del;
+    if (!id) return;
+    state.chores = state.chores.filter(function (c) { return c.id !== id; });
+    save(); renderParent();
+  });
+  $('addChore').addEventListener('click', function () {
+    state.chores.push({ id: 'c' + Date.now(), emoji: '⭐', name: 'New chore', mins: 10 });
+    save(); renderParent();
+  });
+
+  renderHome();
+  // Refresh "done today" when the app is reopened on a new day
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !$('home').hidden) renderHome();
+  });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>
