@@ -55,7 +55,6 @@
   .btn:disabled { opacity: .4; }
   .btn.ghost { background: #ebe6ff; color: var(--brand-dark); }
   .btn.good { background: var(--good); }
-  .btn.picked { background: var(--brand); color: #fff; }
   .btn.bad { background: #fde6e5; color: var(--bad); }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
@@ -138,14 +137,11 @@
       <div class="time" id="pBalance">0m</div>
     </div>
 
-    <h2>Today's tardies</h2>
+    <h2>Chores lock</h2>
     <div class="card">
-      <div class="sub" id="tardyStatus" style="margin-bottom:10px"></div>
-      <div class="row">
-        <button class="btn ghost" data-tardy="0">0</button>
-        <button class="btn ghost" data-tardy="1">1</button>
-        <button class="btn ghost" data-tardy="2">2 or more</button>
-      </div>
+      <div class="title" id="lockStatus" style="margin-bottom:12px"></div>
+      <button class="btn" id="lockBtn"></button>
+      <div class="sub" style="margin-top:10px">Chores lock again by themselves each new day.</div>
     </div>
 
     <h2>Waiting for approval</h2>
@@ -222,7 +218,7 @@ const pendingCol = collection(db, 'pending');
 const $ = id => document.getElementById(id);
 
 const DEFAULT_STATE = {
-  balance: 0, history: [], done: {}, tardy: null,
+  balance: 0, history: [], done: {}, unlockedDay: null,
   chores: [
     { id: 'c1', emoji: '🛏️', name: 'Make my bed', mins: 10 },
     { id: 'c2', emoji: '🧹', name: 'Tidy my room', mins: 20 },
@@ -266,9 +262,8 @@ function toast(msg) {
 }
 function failed(e) { console.error(e); toast('That did not save. Check the internet and try again.'); }
 
-// Chores unlock each day once a parent records 0 or 1 tardies for that day
-function tardies() { return state && state.tardy && state.tardy.day === today() ? state.tardy.count : null; }
-function locked() { const n = tardies(); return n === null || n > 1; }
+// Chores start each day locked and stay locked until a parent unlocks them for that day
+function locked() { return !state || state.unlockedDay !== today(); }
 
 // ---------- sign in ----------
 $('signinForm').addEventListener('submit', async e => {
@@ -332,11 +327,9 @@ function renderHome() {
   $('balance').textContent = fmt(state.balance);
   $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it' : 'Do a chore to earn more';
 
-  const n = tardies(), isLocked = locked(), lock = $('lockNote');
+  const isLocked = locked(), lock = $('lockNote');
   lock.hidden = !isLocked;
-  if (isLocked) lock.textContent = n === null
-    ? '🔒 Chores are locked until a parent checks today\'s tardies.'
-    : '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
+  lock.textContent = '🔒 Chores are locked. Ask a parent to unlock them.';
 
   const note = $('pendingNote');
   if (pending.length) {
@@ -437,13 +430,10 @@ $('submitChore').addEventListener('click', async () => {
 function renderParent() {
   $('pBalance').textContent = fmt(state.balance);
 
-  const n = tardies();
-  $('tardyStatus').textContent = n === null ? 'Not set yet today, so chores are locked. Tap how many tardies Layla had today.'
-    : n > 1 ? 'Chores are locked for today (2 or more tardies).'
-    : 'Chores are unlocked for today (' + n + (n === 1 ? ' tardy).' : ' tardies).');
-  document.querySelectorAll('[data-tardy]').forEach(b => {
-    b.classList.toggle('picked', n !== null && Number(b.dataset.tardy) === Math.min(n, 2));
-  });
+  const isLocked = locked();
+  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : '🔓 Chores are unlocked for today';
+  $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
+  $('lockBtn').className = isLocked ? 'btn good' : 'btn bad';
 
   $('pendingList').innerHTML = pending.map(p =>
     '<div class="card"><div class="title">' + esc(p.emoji) + ' ' + esc(p.name) + ' (+' + fmt(p.mins) + ')</div>' +
@@ -506,9 +496,9 @@ function adjust(mins, spend) {
 }
 $('parent').addEventListener('click', e => {
   if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
-  if (e.target.dataset.tardy) {
-    updateDoc(stateRef, { tardy: { day: today(), count: Number(e.target.dataset.tardy) } }).catch(failed);
-  }
+});
+$('lockBtn').addEventListener('click', () => {
+  updateDoc(stateRef, { unlockedDay: locked() ? today() : null }).catch(failed);
 });
 $('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
 $('customAdd').addEventListener('click', () => { adjust($('customMins').value, false); $('customMins').value = ''; });

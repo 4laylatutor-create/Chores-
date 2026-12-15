@@ -11,7 +11,7 @@ service cloud.firestore {
       allow read: if isParent();
     }
 
-    // Balance, chores, tardies and history: both can see, only the parent can change
+    // Balance, chores, lock and history: both can see, only the parent can change
     match /app/state {
       allow read: if isParent() || isLayla();
       allow write: if isParent();
