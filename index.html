@@ -55,6 +55,7 @@
   .btn:disabled { opacity: .4; }
   .btn.ghost { background: #ebe6ff; color: var(--brand-dark); }
   .btn.good { background: var(--good); }
+  .btn.picked { background: var(--brand); color: #fff; }
   .btn.bad { background: #fde6e5; color: var(--bad); }
   .row { display: flex; gap: 8px; }
   .row > * { flex: 1; }
@@ -100,6 +101,7 @@
       <div class="time" id="balance">0m</div>
       <small id="balanceSub">Do a chore to earn more</small>
     </div>
+    <div class="note" id="lockNote" hidden></div>
     <div class="note" id="pendingNote" hidden></div>
     <h2>Pick a chore</h2>
     <div id="choreList"></div>
@@ -114,6 +116,16 @@
     <div class="balance">
       <small>Layla's phone time</small>
       <div class="time" id="pBalance">0m</div>
+    </div>
+
+    <h2>Today's tardies</h2>
+    <div class="card">
+      <div class="sub" id="tardyStatus" style="margin-bottom:10px"></div>
+      <div class="row">
+        <button class="btn ghost" data-tardy="0">0</button>
+        <button class="btn ghost" data-tardy="1">1</button>
+        <button class="btn ghost" data-tardy="2">2 or more</button>
+      </div>
     </div>
 
     <h2>Waiting for approval</h2>
@@ -224,6 +236,12 @@
     state.history = state.history.slice(0, 60);
   }
 
+  // Chores unlock each day once a parent records 0 or 1 tardies for that day
+  function tardies() {
+    return state.tardy && state.tardy.day === today() ? state.tardy.count : null;
+  }
+  function locked() { var n = tardies(); return n === null || n > 1; }
+
   // ---------- Layla's screen ----------
   function renderHome() {
     $('balance').textContent = fmt(state.balance);
@@ -237,12 +255,18 @@
         ' waiting for a parent to check (' + fmt(total) + ')';
     } else note.hidden = true;
 
+    var n = tardies(), isLocked = locked(), lock = $('lockNote');
+    lock.hidden = !isLocked;
+    if (isLocked) lock.textContent = n === null
+      ? '🔒 Chores are locked until a parent checks today\'s tardies.'
+      : '🔒 Chores are locked today because of too many tardies. Try again tomorrow!';
+
     var t = today();
     $('choreList').innerHTML = state.chores.map(function (c) {
       var isPending = state.pending.some(function (p) { return p.choreId === c.id; });
       var isDone = state.done[c.id] === t;
       var status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
-      return '<button class="chore" data-id="' + esc(c.id) + '"' + (status ? ' disabled' : '') + '>' +
+      return '<button class="chore" data-id="' + esc(c.id) + '"' + (status || isLocked ? ' disabled' : '') + '>' +
         '<span class="emoji">' + esc(c.emoji) + '</span>' +
         '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
         '<span class="mins">+' + fmt(c.mins) + '</span></button>';
@@ -253,7 +277,7 @@
 
   $('choreList').addEventListener('click', function (e) {
     var b = e.target.closest('.chore');
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || locked()) return;
     current = state.chores.filter(function (c) { return c.id === b.dataset.id; })[0];
     if (!current) return;
     photoData = null;
@@ -302,6 +326,7 @@
 
   $('submitChore').addEventListener('click', function () {
     if (!current || !photoData) return;
+    if (locked()) { $('choreDlg').close(); renderHome(); return; }
     state.pending.push({
       id: 'p' + Date.now(), choreId: current.id, name: current.name, emoji: current.emoji,
       mins: current.mins, photo: photoData, ts: Date.now()
@@ -359,6 +384,14 @@
   function renderParent() {
     $('pBalance').textContent = fmt(state.balance);
 
+    var n = tardies();
+    $('tardyStatus').textContent = n === null ? 'Not set yet today, so chores are locked. Tap how many tardies Layla had today.'
+      : n > 1 ? 'Chores are locked for today (2 or more tardies).'
+      : 'Chores are unlocked for today (' + n + (n === 1 ? ' tardy).' : ' tardies).');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tardy]'), function (b) {
+      b.classList.toggle('picked', n !== null && Number(b.dataset.tardy) === Math.min(n, 2));
+    });
+
     $('pendingList').innerHTML = state.pending.map(function (p) {
       return '<div class="card"><div class="title">' + esc(p.emoji) + ' ' + esc(p.name) + ' (+' + fmt(p.mins) + ')</div>' +
         '<div class="sub">' + esc(when(p.ts)) + '</div>' +
@@ -413,6 +446,10 @@
   }
   $('parent').addEventListener('click', function (e) {
     if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
+    if (e.target.dataset.tardy) {
+      state.tardy = { day: today(), count: Number(e.target.dataset.tardy) };
+      save(); renderParent();
+    }
   });
   $('customSpend').addEventListener('click', function () { adjust($('customMins').value, true); $('customMins').value = ''; });
   $('customAdd').addEventListener('click', function () { adjust($('customMins').value, false); $('customMins').value = ''; });
