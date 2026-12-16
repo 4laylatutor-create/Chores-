@@ -360,9 +360,17 @@ function onTimes() { return state && state.onTime && state.onTime.day === today(
 // Each missed assignment takes this many minutes off, even below zero, so she can owe time
 const MISSED_MINS = 60;
 function misseds() { return state && state.missed && state.missed.day === today() ? state.missed.count : 0; }
-// What one school day is worth in minutes. Three tardies wipe out that day's on-time minutes.
+// Each tardy takes this many minutes off (as well as removing a chore), even below zero
+const TARDY_MINS = 15;
+// What one school day is worth in minutes. Three tardies also wipe out that day's on-time minutes.
 function schoolMins(onTime, tardy, missed) {
-  return (tardy >= 3 ? 0 : onTime * ON_TIME_MINS) - missed * MISSED_MINS;
+  return (tardy >= 3 ? 0 : onTime * ON_TIME_MINS) - tardy * TARDY_MINS - missed * MISSED_MINS;
+}
+// Minutes already applied to the balance for today's school counts
+function schoolApplied() {
+  if (state.schoolApplied && state.schoolApplied.day === today()) return state.schoolApplied.mins;
+  // Saved before tardies cost minutes: only on-time and missed work were applied
+  return (tardies() >= 3 ? 0 : onTimes() * ON_TIME_MINS) - misseds() * MISSED_MINS;
 }
 // Day-by-day record of tardies and on-time arrivals, kept for the last 60 days
 function dayTime(k) { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getTime(); }
@@ -592,9 +600,10 @@ function renderParent() {
     (ms ? ' Today: −' + fmt(ms * MISSED_MINS) + '.' : '');
   $('tardyCount').textContent = n;
   $('tardyMinus').disabled = n === 0;
-  $('tardyStatus').textContent = n === 0 ? 'No tardies. All chores are available.'
-    : n >= 3 ? 'Chores are locked for today and today\'s on-time minutes are erased.'
-    : 'Removed for today: ' + (gone.join(' and ') || 'nothing (no chores)') + '.';
+  $('tardyStatus').textContent = 'Each one takes ' + fmt(TARDY_MINS) + ' off, even below zero, and removes a chore. ' +
+    (n === 0 ? 'None today.'
+      : n >= 3 ? 'Today: −' + fmt(n * TARDY_MINS) + ', chores locked and on-time minutes erased.'
+      : 'Today: −' + fmt(n * TARDY_MINS) + ', removed ' + (gone.join(' and ') || 'nothing (no chores)') + '.');
   $('schoolSave').hidden = !draft || (draft.tardy === tardies() && draft.onTime === onTimes() && draft.missed === misseds());
 
   const isLocked = manualLocked();
@@ -701,10 +710,11 @@ $('schoolCancelBtn').addEventListener('click', () => { draft = null; renderParen
 $('schoolSaveBtn').addEventListener('click', () => {
   if (!draft || draft.day !== today()) { draft = null; return renderParent(); }
   const d = draft;
-  const diff = schoolMins(d.onTime, d.tardy, d.missed) - schoolMins(onTimes(), tardies(), misseds());
+  const worth = schoolMins(d.onTime, d.tardy, d.missed), diff = worth - schoolApplied();
   const change = {
     onTime: { day: d.day, count: d.onTime }, tardy: { day: d.day, count: d.tardy }, missed: { day: d.day, count: d.missed },
-    days: withDay({ onTime: d.onTime, tardy: d.tardy, missed: d.missed })
+    days: withDay({ onTime: d.onTime, tardy: d.tardy, missed: d.missed }),
+    schoolApplied: { day: d.day, mins: worth }
   };
   if (diff) {
     const label = 'School: ' + d.onTime + ' on time, ' + d.tardy + (d.tardy === 1 ? ' tardy, ' : ' tardies, ') + d.missed + ' missed';
