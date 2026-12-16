@@ -214,17 +214,25 @@
     <h2>Waiting for approval</h2>
     <div id="pendingList"></div>
 
+    <h2>Add or take off time</h2>
+    <div class="card">
+      <div class="row">
+        <input type="number" id="addHours" inputmode="numeric" min="0" placeholder="Hours" aria-label="Hours">
+        <input type="number" id="customMins" inputmode="numeric" min="0" placeholder="Minutes" aria-label="Minutes">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn good" id="customAdd">+ Add time</button>
+        <button class="btn bad" id="customSpend">− Take off</button>
+      </div>
+      <div class="sub" style="margin-top:10px">Type hours, minutes or both, then tap a button.</div>
+    </div>
+
     <h2>Layla used phone time</h2>
     <div class="card">
       <div class="row">
         <button class="btn ghost" data-spend="15">−15m</button>
         <button class="btn ghost" data-spend="30">−30m</button>
         <button class="btn ghost" data-spend="60">−1h</button>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <input type="number" id="customMins" inputmode="numeric" min="1" placeholder="Minutes">
-        <button class="btn ghost" id="customSpend">Take off</button>
-        <button class="btn ghost" id="customAdd">Add bonus</button>
       </div>
     </div>
 
@@ -647,7 +655,7 @@ function adjust(mins, spend) {
     if (!mins) return;
     updateDoc(stateRef, { balance: increment(-mins), history: withLog('spend', 'Phone time used', mins) }).catch(failed);
   } else {
-    updateDoc(stateRef, { balance: increment(mins), history: withLog('earn', 'Bonus', mins) }).catch(failed);
+    updateDoc(stateRef, { balance: increment(mins), history: withLog('earn', 'Time added by parent', mins) }).catch(failed);
   }
 }
 $('parent').addEventListener('click', e => {
@@ -656,8 +664,13 @@ $('parent').addEventListener('click', e => {
 $('lockBtn').addEventListener('click', () => {
   updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
-$('customSpend').addEventListener('click', () => { adjust($('customMins').value, true); $('customMins').value = ''; });
-$('customAdd').addEventListener('click', () => { adjust($('customMins').value, false); $('customMins').value = ''; });
+function typedMins() {
+  const mins = (Number($('addHours').value) || 0) * 60 + (Number($('customMins').value) || 0);
+  $('addHours').value = ''; $('customMins').value = '';
+  return mins;
+}
+$('customSpend').addEventListener('click', () => adjust(typedMins(), true));
+$('customAdd').addEventListener('click', () => adjust(typedMins(), false));
 
 let draft = null;   // { day, onTime, tardy } while the parent is adjusting, before Save
 function nudge(field, by) {
