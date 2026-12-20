@@ -149,7 +149,7 @@
     <header><h1>Chores</h1></header>
     <form class="card" id="signinForm">
       <div class="sub" style="margin-bottom:12px">Sign in once on this phone. It will stay signed in.</div>
-      <div class="field"><input type="text" id="email" inputmode="email" autocapitalize="none" autocomplete="username" placeholder="Email" required></div>
+      <div class="field"><input type="text" id="email" inputmode="email" autocapitalize="none" autocomplete="username" placeholder="Name or email" required></div>
       <div class="field"><input type="password" id="password" autocomplete="current-password" placeholder="Password" required></div>
       <div class="err" id="signinErr"></div>
       <button class="btn" type="submit" id="signinBtn">Sign in</button>
@@ -458,11 +458,14 @@ $('signinForm').addEventListener('submit', async e => {
   e.preventDefault();
   $('signinErr').textContent = ''; $('signinBtn').disabled = true;
   try {
-    await signInWithEmailAndPassword(auth, $('email').value.trim(), $('password').value);
+    // A plain name such as "sophia" signs in to the account sophia@example.com, so children need no real email
+    let who = $('email').value.trim().toLowerCase();
+    if (!who.includes('@')) who = who.replace(/\s+/g, '') + '@example.com';
+    await signInWithEmailAndPassword(auth, who, $('password').value);
     $('password').value = '';
   } catch (err) {
     $('signinErr').textContent = err.code === 'auth/network-request-failed'
-      ? 'No internet connection.' : 'Wrong email or password.';
+      ? 'No internet connection.' : 'Wrong name or password.';
   }
   $('signinBtn').disabled = false;
 });
