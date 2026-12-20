@@ -357,30 +357,20 @@ function toast(msg) {
 }
 function failed(e) { console.error(e); toast('That did not save. Check the internet and try again.'); }
 
-// Tardies count for one day only and escalate:
-// 1st removes the lowest-minute chore, 2nd also removes the next lowest, 3rd locks everything.
+// Tardies count for one day only. Each one costs minutes; three lock the chores for that day.
 function tardies() { return state && state.tardy && state.tardy.day === today() ? state.tardy.count : 0; }
-function removedChores(count) {
-  const n = Math.min(count === undefined ? tardies() : count, 2);
-  return state.chores.map((c, i) => ({ c, i })).sort((a, b) => a.c.mins - b.c.mins || a.i - b.i).slice(0, n).map(x => x.c);
-}
 // Each on-time arrival to class earns this many minutes straight away
 const ON_TIME_MINS = 15;
 function onTimes() { return state && state.onTime && state.onTime.day === today() ? state.onTime.count : 0; }
 // Each missed assignment takes this many minutes off, even below zero, so she can owe time
 const MISSED_MINS = 60;
 function misseds() { return state && state.missed && state.missed.day === today() ? state.missed.count : 0; }
-// Each tardy takes this many minutes off (as well as removing a chore), even below zero
+// Each tardy takes this many minutes off. Tardies never push the balance below zero.
 const TARDY_MINS = 15;
-// What one school day is worth in minutes. Three tardies also wipe out that day's on-time minutes.
-function schoolMins(onTime, tardy, missed) {
-  return (tardy >= 3 ? 0 : onTime * ON_TIME_MINS) - tardy * TARDY_MINS - missed * MISSED_MINS;
-}
-// Minutes already applied to the balance for today's school counts
-function schoolApplied() {
-  if (state.schoolApplied && state.schoolApplied.day === today()) return state.schoolApplied.mins;
-  // Saved before tardies cost minutes: only on-time and missed work were applied
-  return (tardies() >= 3 ? 0 : onTimes() * ON_TIME_MINS) - misseds() * MISSED_MINS;
+// Tardy minutes actually taken off today (less than the full amount when the balance hit zero)
+function tardyCharged() {
+  if (state.tardyCharged && state.tardyCharged.day === today()) return state.tardyCharged.mins;
+  return tardies() * TARDY_MINS;
 }
 // Day-by-day record of tardies and on-time arrivals, kept for the last 60 days
 function dayTime(k) { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).getTime(); }
@@ -494,7 +484,6 @@ function renderHome() {
   lock.textContent = tardies() >= 3
     ? '🔒 Chores are locked today because of 3 tardies. Try again tomorrow!'
     : '🔒 Chores are locked. Ask a parent to unlock them.';
-  const removed = removedChores().map(c => c.id);
 
   const note = $('pendingNote');
   if (pending.length) {
@@ -508,8 +497,7 @@ function renderHome() {
   $('choreList').innerHTML = state.chores.map(c => {
     const isPending = pending.some(p => p.choreId === c.id);
     const isDone = (state.done || {})[c.id] === t;
-    const status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓'
-      : removed.includes(c.id) ? 'Not available today (tardy)' : '';
+    const status = isPending ? 'Waiting for approval' : isDone ? 'Done today ✓' : '';
     return '<button class="chore" data-id="' + esc(c.id) + '"' + (status || isLocked ? ' disabled' : '') + '>' +
       '<span class="emoji">' + esc(c.emoji) + '</span>' +
       '<span class="name">' + esc(c.name) + (status ? '<span class="status">' + status + '</span>' : '') + '</span>' +
@@ -523,7 +511,7 @@ $('choreList').addEventListener('click', e => {
   const b = e.target.closest('.chore');
   if (!b || b.disabled || locked()) return;
   current = state.chores.find(c => c.id === b.dataset.id);
-  if (!current || removedChores().includes(current)) return;
+  if (!current) return;
   photoData = null;
   $('dlgTitle').textContent = current.emoji + ' ' + current.name;
   $('dlgSub').textContent = 'Finish the chore, then take a photo to show it is done. You will earn ' + fmt(current.mins) + '.';
@@ -576,7 +564,7 @@ function shrink(file, cb) {
 
 $('submitChore').addEventListener('click', async () => {
   if (!current || !photoData) return;
-  if (locked() || removedChores().some(c => c.id === current.id)) { $('choreDlg').close(); return; }
+  if (locked()) { $('choreDlg').close(); return; }
   if (!navigator.onLine) { $('dlgErr').textContent = 'No internet. Connect and try again.'; return; }
   $('submitChore').disabled = true; $('submitChore').textContent = 'Sending…';
   try {
@@ -599,21 +587,18 @@ function renderParent() {
   // The + and − buttons only change a draft on this phone; nothing is stored until Save
   if (draft && draft.day !== today()) draft = null;
   const n = draft ? draft.tardy : tardies(), ot = draft ? draft.onTime : onTimes(), ms = draft ? draft.missed : misseds();
-  const gone = removedChores(n).map(c => c.name + ' (' + fmt(c.mins) + ')');
   $('onTimeCount').textContent = ot;
   $('onTimeMinus').disabled = ot === 0;
   $('onTimeStatus').textContent = 'Each one adds ' + fmt(ON_TIME_MINS) + ' to her phone time.' +
-    (ot && n >= 3 ? ' Erased today by 3 tardies.' : ot ? ' Today: ' + fmt(ot * ON_TIME_MINS) + '.' : '');
+    (ot ? ' Today: +' + fmt(ot * ON_TIME_MINS) + '.' : '');
   $('missedCount').textContent = ms;
   $('missedMinus').disabled = ms === 0;
   $('missedStatus').textContent = 'Each one takes ' + fmt(MISSED_MINS) + ' off her phone time, even below zero.' +
     (ms ? ' Today: −' + fmt(ms * MISSED_MINS) + '.' : '');
   $('tardyCount').textContent = n;
   $('tardyMinus').disabled = n === 0;
-  $('tardyStatus').textContent = 'Each one takes ' + fmt(TARDY_MINS) + ' off, even below zero, and removes a chore. ' +
-    (n === 0 ? 'None today.'
-      : n >= 3 ? 'Today: −' + fmt(n * TARDY_MINS) + ', chores locked and on-time minutes erased.'
-      : 'Today: −' + fmt(n * TARDY_MINS) + ', removed ' + (gone.join(' and ') || 'nothing (no chores)') + '.');
+  $('tardyStatus').textContent = 'Each one takes ' + fmt(TARDY_MINS) + ' off, but never below zero. Three lock her chores for the day. ' +
+    (n === 0 ? 'None today.' : 'Today: −' + fmt(n * TARDY_MINS) + (n >= 3 ? ', chores locked.' : '.'));
   $('schoolSave').hidden = !draft || (draft.tardy === tardies() && draft.onTime === onTimes() && draft.missed === misseds());
 
   const isLocked = manualLocked();
@@ -720,11 +705,26 @@ $('schoolCancelBtn').addEventListener('click', () => { draft = null; renderParen
 $('schoolSaveBtn').addEventListener('click', () => {
   if (!draft || draft.day !== today()) { draft = null; return renderParent(); }
   const d = draft;
-  const worth = schoolMins(d.onTime, d.tardy, d.missed), diff = worth - schoolApplied();
+  let bal = state.balance;
+  // On time: plus 15 each. Undoing one takes it back, but not below zero.
+  const onDiff = (d.onTime - onTimes()) * ON_TIME_MINS;
+  bal += onDiff >= 0 ? onDiff : -Math.min(-onDiff, Math.max(0, bal));
+  // Tardies: minus 15 each, but never below zero. Undoing one gives back only what was really taken.
+  let charged = tardyCharged();
+  if (d.tardy > tardies()) {
+    const take = Math.min((d.tardy - tardies()) * TARDY_MINS, Math.max(0, bal));
+    bal -= take; charged += take;
+  } else {
+    const keep = Math.min(charged, d.tardy * TARDY_MINS);
+    bal += charged - keep; charged = keep;
+  }
+  // Missed assignments: minus an hour each, even below zero
+  bal -= (d.missed - misseds()) * MISSED_MINS;
+  const diff = bal - state.balance;
   const change = {
     onTime: { day: d.day, count: d.onTime }, tardy: { day: d.day, count: d.tardy }, missed: { day: d.day, count: d.missed },
     days: withDay({ onTime: d.onTime, tardy: d.tardy, missed: d.missed }),
-    schoolApplied: { day: d.day, mins: worth }
+    tardyCharged: { day: d.day, mins: charged }
   };
   if (diff) {
     const label = 'School: ' + d.onTime + ' on time, ' + d.tardy + (d.tardy === 1 ? ' tardy, ' : ' tardies, ') + d.missed + ' missed';
