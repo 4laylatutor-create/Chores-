@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Layla's Chores</title>
+<title>Chores</title>
 <meta name="theme-color" content="#5b3df5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -117,6 +117,26 @@
   body.child dialog::backdrop { background: rgba(0, 0, 0, .75); }
   body.child .preview { background: #000; }
   body.child .note { border: 1px solid #5a1c46; }
+  /* Sophia's screen: soft, round and pastel */
+  body.sophia {
+    --bg: #fff3fa; --card: #ffffff; --ink: #4b3a63; --muted: #9a86b3;
+    --brand: #ec5fa4; --brand-dark: #c93f88; --good: #2fb98a; --bad: #e0607e;
+    --warn-bg: #fff1c9; --warn-ink: #8a6100; --line: #f6dcec;
+    background: linear-gradient(180deg, #ffe9f5 0%, #f1ecff 55%, #e6f6ff 100%);
+  }
+  body.sophia h1 { font-size: 26px; }
+  body.sophia .balance { background: linear-gradient(135deg, #ff9fd0, #b9a2ff 60%, #8fd3ff); border-radius: 36px; box-shadow: 0 12px 26px rgba(236, 95, 164, .28); }
+  body.sophia .balance .time { text-shadow: 0 3px 0 rgba(120, 70, 160, .18); }
+  body.sophia .card, body.sophia .note { border-radius: 26px; }
+  body.sophia .chore { border-radius: 30px; padding: 18px; box-shadow: 0 6px 0 #f3d3e6, 0 10px 18px rgba(150, 110, 190, .12); margin-bottom: 16px; transition: transform .08s; }
+  body.sophia .chore:active { transform: translateY(4px) scale(.98); box-shadow: 0 2px 0 #f3d3e6; }
+  body.sophia .chore .emoji { font-size: 38px; width: 48px; }
+  body.sophia .chore .name { font-size: 19px; }
+  body.sophia .chore .mins, body.sophia .btn.ghost { background: #ffe3f1; color: var(--brand-dark); }
+  body.sophia .btn { border-radius: 999px; }
+  body.sophia dialog { border-radius: 34px; }
+  .tab { flex: 1; padding: 12px; border-radius: 999px; font-weight: 700; background: #ebe6ff; color: var(--brand-dark); }
+  .tab.on { background: var(--brand); color: #fff; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -126,7 +146,7 @@
 
   <!-- ============ Sign in ============ -->
   <section id="signin" hidden>
-    <header><h1>Layla's Chores</h1></header>
+    <header><h1>Chores</h1></header>
     <form class="card" id="signinForm">
       <div class="sub" style="margin-bottom:12px">Sign in once on this phone. It will stay signed in.</div>
       <div class="field"><input type="text" id="email" inputmode="email" autocapitalize="none" autocomplete="username" placeholder="Email" required></div>
@@ -144,15 +164,15 @@
     <button class="link" data-signout style="margin-top:14px">Sign out</button>
   </section>
 
-  <!-- ============ Layla's screen ============ -->
+  <!-- ============ Child's screen ============ -->
   <section id="home" hidden>
-    <header><h1>Hi Layla 👋</h1></header>
+    <header><h1 id="hello"></h1></header>
     <div class="balance">
-      <small>Phone time earned</small>
+      <small id="timeLabel"></small>
       <div class="time" id="balance">0m</div>
       <small id="balanceSub">Do a chore to earn more</small>
     </div>
-    <div class="row" style="margin-top:12px">
+    <div class="row school-only" style="margin-top:12px">
       <div class="card stat"><div class="num good-ink" id="hOnTime">0</div><div class="sub">On time today</div></div>
       <div class="card stat"><div class="num bad-ink" id="hTardy">0</div><div class="sub">Tardies today</div></div>
       <div class="card stat"><div class="num bad-ink" id="hMissed">0</div><div class="sub">Missed work today</div></div>
@@ -163,8 +183,10 @@
     <div id="choreList"></div>
     <h2>Recent activity</h2>
     <div class="card" id="hHistory"></div>
-    <h2>My school record</h2>
-    <div class="card" id="hRecord"></div>
+    <div class="school-only">
+      <h2>My school record</h2>
+      <div class="card" id="hRecord"></div>
+    </div>
     <button class="link" data-reload>Refresh app</button>
     <button class="link" data-signout style="margin-top:14px">Sign out</button>
   </section>
@@ -172,11 +194,13 @@
   <!-- ============ Parent screen ============ -->
   <section id="parent" hidden>
     <header><h1>Parent</h1></header>
+    <div class="row" id="kidTabs" style="margin-bottom:12px" hidden></div>
     <div class="balance">
-      <small>Layla's phone time</small>
+      <small id="pTimeLabel"></small>
       <div class="time" id="pBalance">0m</div>
     </div>
 
+    <div class="school-only">
     <h2>School today</h2>
     <div class="card">
       <div class="title">On time to class</div>
@@ -204,12 +228,13 @@
       <div class="sub" id="missedStatus" style="margin-top:8px"></div>
 
       <div id="schoolSave" hidden>
-        <div class="note" style="margin:14px 0 10px">Not saved yet. Nothing changes for Layla until you tap Save.</div>
+        <div class="note" style="margin:14px 0 10px">Not saved yet. Nothing changes on her phone until you tap Save.</div>
         <div class="row">
           <button class="btn good" id="schoolSaveBtn">Save</button>
           <button class="btn ghost" id="schoolCancelBtn">Cancel</button>
         </div>
       </div>
+    </div>
     </div>
 
     <h2>Chores lock</h2>
@@ -228,7 +253,7 @@
         <input type="number" id="addHours" inputmode="numeric" min="0" placeholder="Hours" aria-label="Hours">
         <input type="number" id="customMins" inputmode="numeric" min="0" placeholder="Minutes" aria-label="Minutes">
       </div>
-      <input type="text" id="addNote" maxlength="120" placeholder="Reason (Layla will see this)" aria-label="Reason" style="margin-top:8px">
+      <input type="text" id="addNote" maxlength="120" placeholder="Reason" aria-label="Reason" style="margin-top:8px">
       <div class="row" style="margin-top:8px">
         <button class="btn good" id="customAdd">+ Add time</button>
         <button class="btn bad" id="customSpend">− Take off</button>
@@ -236,7 +261,7 @@
       <div class="sub" style="margin-top:10px">Type hours, minutes or both, then tap a button. The reason is optional.</div>
     </div>
 
-    <h2>Layla used phone time</h2>
+    <h2 id="usedLabel"></h2>
     <div class="card">
       <div class="row">
         <button class="btn ghost" data-spend="15">−15m</button>
@@ -252,8 +277,10 @@
       <button class="btn ghost" id="addChore">+ Add chore</button>
     </div>
 
-    <h2>School record</h2>
-    <div class="card" id="pRecord"></div>
+    <div class="school-only">
+      <h2>School record</h2>
+      <div class="card" id="pRecord"></div>
+    </div>
 
     <h2>History</h2>
     <div class="card" id="history"></div>
@@ -307,8 +334,6 @@ if (location.hostname === 'localhost' && location.search.includes('emu')) {
   connectFirestoreEmulator(db, 'localhost', 8080);
 }
 
-const stateRef = doc(db, 'app', 'state');
-const pendingCol = collection(db, 'pending');
 const $ = id => document.getElementById(id);
 
 const DEFAULT_STATE = {
@@ -323,6 +348,29 @@ const DEFAULT_STATE = {
     { id: 'c7', emoji: '🌀', name: 'Vacuum', mins: 20 }
   ]
 };
+
+// Each child has their own data, look and wording. Layla's also has the school tracking.
+const KIDS = {
+  layla: {
+    name: 'Layla', word: 'phone time', school: true, theme: 'child', themeColor: '#000000',
+    stateRef: doc(db, 'app', 'state'), pendingCol: collection(db, 'pending'), defaults: DEFAULT_STATE
+  },
+  sophia: {
+    name: 'Sophia', word: 'screen time', school: false, theme: 'sophia', themeColor: '#ffe9f5',
+    stateRef: doc(db, 'app', 'sophia'), pendingCol: collection(db, 'pendingSophia'),
+    defaults: {
+      balance: 0, history: [], done: {}, unlockedDay: null,
+      chores: [
+        { id: 's1', emoji: '🧸', name: 'Clean my room', mins: 20 },
+        { id: 's2', emoji: '🛏️', name: 'Make my bed', mins: 10 },
+        { id: 's3', emoji: '👚', name: 'Put my clothes away', mins: 15 }
+      ]
+    }
+  }
+};
+let kid = KIDS.layla;                                   // the child whose data is on screen
+let stateRef = kid.stateRef, pendingCol = kid.pendingCol;
+let kidKeys = [];                                       // children this account can see
 
 let role = null;        // 'parent' or 'child'
 let state = null;       // shared data from the database
@@ -421,40 +469,71 @@ onAuthStateChanged(auth, start);
 
 async function start(user) {
   unsub.forEach(u => u()); unsub = [];
-  role = null; state = null; pending = [];
+  role = null; state = null; pending = []; kidKeys = [];
   setTheme();
   if (!user) return show('signin');
   show('loading');
   try {
     // Only the parent account is allowed to read this marker, so this tells us who is signed in
-    try { await getDoc(doc(db, 'roles', 'parent')); role = 'parent'; }
+    let isParent = false;
+    try { await getDoc(doc(db, 'roles', 'parent')); isParent = true; }
     catch (e) { if (e.code !== 'permission-denied') throw e; }
-    if (role === 'parent') {
-      const snap = await getDoc(stateRef);
-      if (!snap.exists()) await setDoc(stateRef, DEFAULT_STATE);
-    } else {
-      await getDoc(stateRef);
-      role = 'child';
+    // Find which children's data this account may open. A child's own account can open only theirs.
+    for (const key of Object.keys(KIDS)) {
+      try {
+        const snap = await getDoc(KIDS[key].stateRef);
+        if (isParent && !snap.exists()) await setDoc(KIDS[key].stateRef, KIDS[key].defaults);
+        kidKeys.push(key);
+        if (!isParent) break;
+      } catch (e) { if (e.code !== 'permission-denied') throw e; }
     }
+    if (!kidKeys.length) throw { code: 'permission-denied' };
+    role = isParent ? 'parent' : 'child';
   } catch (e) {
     $('problemText').textContent = e.code === 'permission-denied'
-      ? 'This account has not been set up for Layla\'s Chores.'
+      ? 'This account has not been set up for Chores.'
       : 'Could not connect. Check the internet and try again.';
     return show('problem');
   }
+  const saved = role === 'parent' && localStorage.getItem('parentKid');
+  selectKid(kidKeys.includes(saved) ? saved : kidKeys[0]);
+}
+
+// Show one child's data: their chores, balance and waiting photos
+function selectKid(key) {
+  unsub.forEach(u => u()); unsub = [];
+  kid = KIDS[key]; stateRef = kid.stateRef; pendingCol = kid.pendingCol;
+  state = null; pending = []; draft = null;
+  if (role === 'parent') localStorage.setItem('parentKid', key);
   setTheme();
+
+  const Word = kid.word[0].toUpperCase() + kid.word.slice(1);
+  $('hello').textContent = 'Hi ' + kid.name + ' 👋';
+  $('timeLabel').textContent = Word + ' earned';
+  $('pTimeLabel').textContent = kid.name + '\'s ' + kid.word;
+  $('usedLabel').textContent = kid.name + ' used ' + kid.word;
+  $('addNote').placeholder = 'Reason (' + kid.name + ' will see this)';
+  document.querySelectorAll('.school-only').forEach(el => { el.hidden = !kid.school; });
+  $('kidTabs').hidden = role !== 'parent' || kidKeys.length < 2;
+  $('kidTabs').innerHTML = kidKeys.map(k =>
+    '<button class="tab' + (k === key ? ' on' : '') + '" data-kid="' + k + '">' + esc(KIDS[k].name) + '</button>').join('');
+
   unsub.push(onSnapshot(stateRef, s => { state = s.exists() ? s.data() : null; render(); }, failed));
   unsub.push(onSnapshot(pendingCol, s => {
     pending = s.docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.ts - b.ts);
     render();
   }, failed));
 }
+$('kidTabs').addEventListener('click', e => {
+  const k = e.target.dataset.kid;
+  if (k && KIDS[k] !== kid) { show('loading'); selectKid(k); }
+});
 
-// Layla's phone gets the dark magenta look; the parent screen and sign-in stay light
+// Each child's own phone gets their look; the parent screen and sign-in stay light
 function setTheme() {
-  const dark = role === 'child';
-  document.body.classList.toggle('child', dark);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#5b3df5';
+  const own = role === 'child';
+  Object.values(KIDS).forEach(k => document.body.classList.toggle(k.theme, own && k === kid));
+  document.querySelector('meta[name=theme-color]').content = own ? kid.themeColor : '#5b3df5';
 }
 
 function render() {
@@ -467,7 +546,7 @@ function render() {
   else { renderHome(); show('home'); }
 }
 
-// ---------- Layla's screen ----------
+// ---------- Child's screen ----------
 function renderHome() {
   $('balance').textContent = fmt(state.balance);
   $('balanceSub').textContent = state.balance > 0 ? 'Nice work! Ask a parent when you want to use it'
@@ -669,7 +748,7 @@ function adjust(mins, spend, note) {
   if (spend) {
     mins = Math.min(mins, Math.max(0, state.balance));
     if (!mins) return;
-    updateDoc(stateRef, { balance: increment(-mins), history: withLog('spend', note ? 'Time taken off by parent' : 'Phone time used', mins, note) }).catch(failed);
+    updateDoc(stateRef, { balance: increment(-mins), history: withLog('spend', note ? 'Time taken off by parent' : 'Time used', mins, note) }).catch(failed);
   } else {
     updateDoc(stateRef, { balance: increment(mins), history: withLog('earn', 'Time added by parent', mins, note) }).catch(failed);
   }

@@ -2,9 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Replace these two values with the User UIDs from Authentication > Users
+    // Replace these three values with the User UIDs from Authentication > Users
     function isParent() { return request.auth != null && request.auth.uid == "PARENT_UID_HERE"; }
     function isLayla()  { return request.auth != null && request.auth.uid == "LAYLA_UID_HERE"; }
+    function isSophia() { return request.auth != null && request.auth.uid == "SOPHIA_UID_HERE"; }
 
     // Marker the app reads to tell which account is the parent
     match /roles/parent {
@@ -21,6 +22,25 @@ service cloud.firestore {
     match /pending/{id} {
       allow read: if isParent() || isLayla();
       allow create: if (isLayla() || isParent())
+        && request.resource.data.keys().hasOnly(['choreId', 'name', 'emoji', 'mins', 'photo', 'ts'])
+        && request.resource.data.photo is string
+        && request.resource.data.photo.size() < 1000000
+        && request.resource.data.mins is int
+        && request.resource.data.mins > 0
+        && request.resource.data.mins <= 240;
+      allow delete: if isParent();
+    }
+
+    // Sophia's balance, chores and history: she and the parent can see, only the parent can change
+    match /app/sophia {
+      allow read: if isParent() || isSophia();
+      allow write: if isParent();
+    }
+
+    // Sophia's chores waiting for approval
+    match /pendingSophia/{id} {
+      allow read: if isParent() || isSophia();
+      allow create: if (isSophia() || isParent())
         && request.resource.data.keys().hasOnly(['choreId', 'name', 'emoji', 'mins', 'photo', 'ts'])
         && request.resource.data.photo is string
         && request.resource.data.photo.size() < 1000000
