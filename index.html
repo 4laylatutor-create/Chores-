@@ -241,7 +241,7 @@
     <div class="card">
       <div class="title" id="lockStatus" style="margin-bottom:12px"></div>
       <button class="btn" id="lockBtn"></button>
-      <div class="sub" style="margin-top:10px">Chores lock again by themselves each new day.</div>
+      <div class="sub" id="lockHint" style="margin-top:10px"></div>
     </div>
 
     <h2>Waiting for approval</h2>
@@ -356,7 +356,7 @@ const KIDS = {
     stateRef: doc(db, 'app', 'state'), pendingCol: collection(db, 'pending'), defaults: DEFAULT_STATE
   },
   sophia: {
-    name: 'Sophia', word: 'screen time', school: false, theme: 'sophia', themeColor: '#ffe9f5',
+    name: 'Sophia', greeting: 'Squish', word: 'screen time', school: false, openByDefault: true, theme: 'sophia', themeColor: '#ffe9f5',
     stateRef: doc(db, 'app', 'sophia'), pendingCol: collection(db, 'pendingSophia'),
     defaults: {
       balance: 0, history: [], done: {}, unlockedDay: null,
@@ -446,7 +446,11 @@ function recordHtml() {
     '</span><span class="bad-ink">' + ms + '</span></div>';
 }
 // The manual lock: chores start each day locked until a parent unlocks them for that day
-function manualLocked() { return !state || state.unlockedDay !== today(); }
+// Sophia's chores are open unless a parent locks them for the day.
+function manualLocked() {
+  if (!state) return true;
+  return kid.openByDefault ? state.lockedDay === today() : state.unlockedDay !== today();
+}
 function locked() { return manualLocked() || tardies() >= 3; }
 
 // ---------- sign in ----------
@@ -508,7 +512,7 @@ function selectKid(key) {
   setTheme();
 
   const Word = kid.word[0].toUpperCase() + kid.word.slice(1);
-  $('hello').textContent = 'Hi ' + kid.name + ' 👋';
+  $('hello').textContent = 'Hi ' + (kid.greeting || kid.name) + ' 👋';
   $('timeLabel').textContent = Word + ' earned';
   $('pTimeLabel').textContent = kid.name + '\'s ' + kid.word;
   $('usedLabel').textContent = kid.name + ' used ' + kid.word;
@@ -681,8 +685,15 @@ function renderParent() {
   $('schoolSave').hidden = !draft || (draft.tardy === tardies() && draft.onTime === onTimes() && draft.missed === misseds());
 
   const isLocked = manualLocked();
-  $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : tardies() >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
-  $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
+  if (kid.openByDefault) {
+    $('lockStatus').textContent = isLocked ? '🔒 Chores are locked for today' : '🔓 Chores are open';
+    $('lockBtn').textContent = isLocked ? 'Unlock chores' : 'Lock chores for today';
+    $('lockHint').textContent = 'Chores open again by themselves each new day.';
+  } else {
+    $('lockStatus').textContent = isLocked ? '🔒 Chores are locked' : tardies() >= 3 ? '🔓 Unlocked by you, but locked by tardies today' : '🔓 Chores are unlocked for today';
+    $('lockBtn').textContent = isLocked ? 'Unlock chores for today' : 'Lock chores';
+    $('lockHint').textContent = 'Chores lock again by themselves each new day.';
+  }
   $('lockBtn').className = isLocked ? 'btn good' : 'btn bad';
 
   $('pendingList').innerHTML = pending.map(p =>
@@ -757,7 +768,8 @@ $('parent').addEventListener('click', e => {
   if (e.target.dataset.spend) adjust(e.target.dataset.spend, true);
 });
 $('lockBtn').addEventListener('click', () => {
-  updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
+  if (kid.openByDefault) updateDoc(stateRef, { lockedDay: manualLocked() ? null : today() }).catch(failed);
+  else updateDoc(stateRef, { unlockedDay: manualLocked() ? today() : null }).catch(failed);
 });
 function typedMins() {
   const mins = (Number($('addHours').value) || 0) * 60 + (Number($('customMins').value) || 0);
