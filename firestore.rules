@@ -2,8 +2,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Replace these three values with the User UIDs from Authentication > Users
-    function isParent() { return request.auth != null && request.auth.uid == "PARENT_UID_HERE"; }
+    // Replace these values with the User UIDs from Authentication > Users
+    // Both parents get the same full control
+    function isParent() { return request.auth != null && request.auth.uid in ["PARENT_UID_HERE", "SECOND_PARENT_UID_HERE"]; }
     function isLayla()  { return request.auth != null && request.auth.uid == "LAYLA_UID_HERE"; }
     function isSophia() { return request.auth != null && request.auth.uid == "SOPHIA_UID_HERE"; }
 
